@@ -109,6 +109,13 @@ namespace GTWLevelEditor
         // Main loop
         // =====================================================================
 
+        /// <summary>After the game's own updates: the docked layout's camera area and the game's timer panel texts.</summary>
+        private void LateUpdate()
+        {
+            UpdateDockedCamera();
+            UpdateGameTimer();
+        }
+
         private void Update()
         {
             _timingClock.Restart();

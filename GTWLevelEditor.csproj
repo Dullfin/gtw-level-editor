@@ -5,7 +5,7 @@
     <AssemblyName>GTWLevelEditor</AssemblyName>
     <RootNamespace>GTWLevelEditor</RootNamespace>
     <Product>GTW Level Editor</Product>
-    <Version>0.11.0</Version>
+    <Version>0.11.1</Version>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
