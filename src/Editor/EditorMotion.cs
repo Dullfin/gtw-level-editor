@@ -10,10 +10,10 @@ namespace GTWLevelEditor
         private LevelObjectData _motionClipboard;
         private static readonly Color MotionColour = new Color(0.35f, 0.85f, 1f, 0.9f);
 
+        /// <summary>The Object tab's Motion section (folds open and closed like the others).</summary>
         private void DrawMotionFields(LevelObjectData d)
         {
-            Theme.Section("Motion");
-            BeginCard();
+            if (!Fold("Motion", () => MotionSummary(d), true)) return;
             var motions = (MotionType[])Enum.GetValues(typeof(MotionType));
             int pick = SegmentRow(Array.IndexOf(motions, d.Motion), Array.ConvertAll(motions, m => m.ToString()));
             if (pick >= 0 && motions[pick] != d.Motion) SetMotion(d, motions[pick]);
@@ -21,13 +21,13 @@ namespace GTWLevelEditor
             switch (d.Motion)
             {
                 case MotionType.None:
-                    GUILayout.Label("Make this piece a moving platform, turn it around a point, or swing it like a pendulum.", Theme.Hint);
+                    Hint("Make this piece a moving platform, turn it around a point, or swing it like a pendulum.");
                     break;
                 case MotionType.Move:
                     d.moveOffset = VectorField("Offset", "mvo", d.moveOffset, 0.5f);
                     d.moveTime = Mathf.Max(0.1f, FloatField("Travel s", "mvt", d.moveTime, 0.25f));
                     d.movePause = Mathf.Max(0f, FloatField("Pause s", "mvp", d.movePause, 0.25f));
-                    GUILayout.Label("Travels by the offset and back, pausing at each end. The blue line shows the path.", Theme.Hint);
+                    Hint("Travels by the offset and back, pausing at each end. The blue line shows the path.");
                     break;
                 case MotionType.Rotate:
                 case MotionType.Swing:
@@ -48,15 +48,15 @@ namespace GTWLevelEditor
                     if (d.Motion == MotionType.Rotate)
                     {
                         d.rotateSpeed = Mathf.Clamp(FloatField("Speed °/s", "rs", d.rotateSpeed, 5f), -720f, 720f);
-                        GUILayout.Label("Pieces with the same pivot, axis and speed turn together as one. Use Copy / Paste motion to share them.", Theme.Hint);
+                        Hint("Pieces with the same pivot, axis and speed turn together as one. Use Copy / Paste motion to share them.");
                     }
                     else
                     {
                         d.swingAngle = Mathf.Clamp(FloatField("Swing °", "sa", d.swingAngle, 5f), 1f, 180f);
                         d.swingPeriod = Mathf.Clamp(FloatField("Period s", "sp", d.swingPeriod, 0.25f), 0.2f, 60f);
-                        GUILayout.Label(d.Kind == ObjectKind.Pendulum
+                        Hint(d.Kind == ObjectKind.Pendulum
                             ? "Grab the bob to ride it; let go to fly off. It swings around its hinge (the object's position)."
-                            : "Swings back and forth around the pivot. The blue arc shows the swing.", Theme.Hint);
+                            : "Swings back and forth around the pivot. The blue arc shows the swing.");
                     }
                     break;
             }
@@ -64,7 +64,7 @@ namespace GTWLevelEditor
             if (d.Motion != MotionType.None)
             {
                 d.phase = Mathf.Repeat(FloatField("Start offset", "ph", d.phase, 0.05f), 1f);
-                GUILayout.Label("0–1: shifts the timing so neighbouring pieces move out of step.", Theme.Hint);
+                Hint("0–1: shifts the timing so neighbouring pieces move out of step.");
             }
 
             GUILayout.BeginHorizontal();
@@ -73,7 +73,19 @@ namespace GTWLevelEditor
             if (GUILayout.Button("Paste motion")) { PasteMotion(_motionClipboard, d); ClearFields(""); Toast("Motion pasted"); }
             GUI.enabled = true;
             GUILayout.EndHorizontal();
-            EndCard();
+            EndFold();
+        }
+
+        /// <summary>The closed Motion section's summary: the motion and its main value.</summary>
+        private static string MotionSummary(LevelObjectData d)
+        {
+            switch (d.Motion)
+            {
+                case MotionType.Move: return $"Move · travel {d.moveTime:0.##} s";
+                case MotionType.Rotate: return $"Rotate · {d.rotateSpeed:0.##}°/s around {"XYZ"[Mathf.Clamp(d.axis, 0, 2)]}";
+                case MotionType.Swing: return $"Swing · ±{d.swingAngle:0.##}°, period {d.swingPeriod:0.##} s";
+                default: return "none";
+            }
         }
 
         private void ClearFields(string prefix)
