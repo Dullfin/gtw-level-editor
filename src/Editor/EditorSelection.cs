@@ -72,14 +72,14 @@ namespace GTWLevelEditor
             var hit = RaycastObject(cam.ScreenPointToRay(new Vector2(_pressStart.x, Screen.height - _pressStart.y)));
             if (_pressShift)
             {
-                if (hit != null) ToggleInSelection(hit);
+                if (hit != null && !ToggleSavedGroup(hit)) ToggleInSelection(hit);
                 return;
             }
             if (hit != null)
             {
                 // Clicking a ramp's body (not one of its points) goes back to handles for the whole ramp.
                 if (hit == _selected && hit.IsRamp) ChoosePoint(-1);
-                Select(hit);
+                if (!SelectSavedGroup(hit)) Select(hit); // a grouped piece selects its group; Alt+click picks it alone
             }
             else Select(null);
         }
@@ -107,7 +107,7 @@ namespace GTWLevelEditor
             var picked = add ? SelectionList() : new List<LevelObject>();
             foreach (var o in _objects)
             {
-                if (o == null || o == _ghost || picked.Contains(o)) continue;
+                if (o == null || o == _ghost || !PickableInWorld(o) || picked.Contains(o)) continue;
                 var sp = cam.WorldToScreenPoint(o.GetBounds().center);
                 if (sp.z <= 0.1f) continue;
                 if (box.Contains(new Vector2(sp.x, Screen.height - sp.y))) picked.Add(o);
@@ -152,7 +152,7 @@ namespace GTWLevelEditor
             if (!GroupActive || (kind != DragKind.MoveAxis && kind != DragKind.MovePlane && kind != DragKind.Rotate)) return;
             foreach (var o in _group)
             {
-                if (o == _selected) continue;
+                if (o == _selected || o.Data.locked) continue; // locked pieces stay put
                 _groupStart.Add(new GroupStart
                 {
                     Obj = o,
@@ -220,6 +220,7 @@ namespace GTWLevelEditor
         /// <summary>Adds copies of several pieces at once, shifted by <paramref name="shift"/>, and selects them.</summary>
         private void AddCopies(List<LevelObjectData> source, Vector3 shift)
         {
+            source = FreshCopies(source); // copied groups get fresh names, so they don't join the originals
             PushUndo();
             var made = new List<LevelObject>();
             int skippedStarts = 0;
@@ -258,6 +259,7 @@ namespace GTWLevelEditor
         private void DeleteSelection()
         {
             var pieces = SelectionList();
+            if (pieces.RemoveAll(o => o.Data.locked) > 0 && pieces.Count == 0) { Toast("Locked pieces can't be deleted. Unlock them in the Pieces tab."); return; }
             if (pieces.Count == 0) return;
             PushUndo();
             foreach (var o in pieces) DeleteObject(o, undo: false);
@@ -283,6 +285,7 @@ namespace GTWLevelEditor
             if (GUILayout.Button("Duplicate")) DuplicateSelection();
             if (GUILayout.Button("Delete", Theme.DangerButton)) DeleteSelection();
             GUILayout.EndHorizontal();
+            DrawSavedGroupButtons(pieces);
             DrawGroupSharedFields(pieces);
             if (pieces.Any(o => o.CanTexture))
             {

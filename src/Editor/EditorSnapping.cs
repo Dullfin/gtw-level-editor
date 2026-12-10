@@ -53,7 +53,7 @@ namespace GTWLevelEditor
                 near.Expand(SnapNeighbourhood * 2f);
                 foreach (var o in _objects)
                 {
-                    if (o == null || o == mover || o.IsRamp) continue;
+                    if (o == null || o == mover || o.IsRamp || o.Data.editorHidden) continue;
                     var t = o.GetBounds();
                     if (!near.Intersects(t)) continue;
                     for (int i = 0; i < 3; i++)

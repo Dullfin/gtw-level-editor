@@ -185,7 +185,7 @@ namespace GTWLevelEditor
         /// <summary>Moves a piece (and the pivot it turns around, if it has one).</summary>
         private static void MovePieceBy(LevelObject o, Vector3 shift)
         {
-            if (shift.sqrMagnitude < 1e-10f) return;
+            if (shift.sqrMagnitude < 1e-10f || o.Data.locked) return; // locked pieces stay put
             var d = o.Data;
             var pos = d.position + shift;
             ShiftPivot(d, pos);
@@ -217,6 +217,7 @@ namespace GTWLevelEditor
             PushUndo();
             foreach (var o in pieces)
             {
+                if (o.Data.locked) continue; // locked pieces stay put
                 MirrorData(o.Data, axis, centre);
                 o.Refresh();
             }
@@ -356,6 +357,7 @@ namespace GTWLevelEditor
         private void PlaceNewPieces(List<LevelObjectData> datas, string toast)
         {
             if (datas.Count == 0) return;
+            datas = FreshCopies(datas); // copies get fresh group names and aren't hidden or locked
             PushUndo();
             var made = new List<LevelObject>(datas.Count);
             foreach (var data in datas)
