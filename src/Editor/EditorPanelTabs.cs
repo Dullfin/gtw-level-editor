@@ -55,6 +55,7 @@ namespace GTWLevelEditor
             }
             bool hide = GUILayout.Toggle(HidePlayerInEditor.Value, "Hide my character while editing (H)");
             if (hide != HidePlayerInEditor.Value) HidePlayerInEditor.Value = hide;
+            DrawJumpArcSetting();
             if (ShowTiming != null)
             {
                 bool timing = GUILayout.Toggle(ShowTiming.Value, "Show editor timing (frame rate and the editor's share of each frame)");

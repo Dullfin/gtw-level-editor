@@ -123,15 +123,26 @@ The panel has four tabs:
 - **Object:** the selected object's position, rotation, size, colour, texture, surface, launch speed and motion. Selecting an object switches to this tab.
 
 **Textures.** Platforms, wedges, cylinders, spheres, ramps and signs can use the game's own materials. Pick one from the tiles under **Colour**, or press **None** for plain colour. The list: Wood ramp, Hardwood floor, Concrete floor, Rough concrete, Tiled concrete, White bricks, Office wall, Corrugated steel, Steel, Old steel, Painted metal, Gold, Ancient gold, Black plastic and Grey grid. Any of the game's grid textures the world has loaded, such as GridOrange512, follow them. Each comes with its surface detail (normal map) and how metallic and shiny it is, and loads from the game's files the first time it's used, so it works in every world. The texture keeps its size however you stretch the piece, so it lines up across pieces. Picking a material sets **Texture m**, how many metres one repeat covers, to that material's natural size; change it to suit. The colour tints the material: a new one starts on white, so it looks as it does in the game. With several pieces selected, the panel's **Surface texture** section puts a material on all of them at once.
-- **Level:** the level's name, Save, New, the kill height, and your saved levels to load.
+- **Level:** the level's name, Save, New, the kill height, **Check level** with the level's size, and your saved levels to load.
 - **Prefabs:** save the selection as a prefab, and place, organise into folders, rename or delete your prefabs.
-- **Controls:** every control, plus display options: show or hide the Controls window, the docked layout, hiding your character, and an editor timing readout (frame rate and how much of each frame the editor takes).
+- **Controls:** every control, plus display options: show or hide the Controls window, the docked layout, hiding your character, jump arcs for every pad, and an editor timing readout (frame rate and how much of each frame the editor takes).
 
 Drag the X / Y / Z letters left or right to change a value smoothly (hold Shift for fine changes), or type an exact number.
 
 **Layout.** By default the editor uses a docked layout: the object bar sits in a toolbar across the top, the panel is fixed down the right side, and the game view fills the rest. Drag the divider between the game view and the panel to change the panel's width. Turn off **Docked layout** in the Controls tab for the floating panel instead; drag its bottom-right corner to resize it.
 
 **Controls window.** The floating Controls window shows the keys for what you're doing. Close it with its × button, and reopen it from the Controls tab.
+
+**Check level.** The Level tab's **Check level** card shows how big the level is: the number of pieces of each kind, and how many triangles the editor draws for them. If a level has more than 1,500 pieces or 2 million triangles, it warns you that the level may run slowly on some PCs. Press **Check level** to look for common mistakes:
+
+- no Start, or no Finish;
+- a Start, Finish or checkpoint below the kill height (when the kill height is on);
+- pieces that are entirely below the kill height, where nobody can reach them;
+- two identical pieces in the same spot (same kind, position, rotation and size), usually from an extra click or a paste;
+- game props, game ramps, textures or game models that this PC doesn't have, which show as plain boxes or plain colour here;
+- pieces more than 2 km from the Start, where the physics and camera can get jittery.
+
+Each problem has a **Show** button that selects the piece and moves the camera to it. You stay on the Level tab, so you can go down the list. The check only runs when you press the button, so press it again after fixing things.
 
 ## Objects
 
@@ -152,6 +163,8 @@ Drag the X / Y / Z letters left or right to change a value smoothly (hold Shift 
 - **Bumper:** pushes you away from its centre. Jump pads and bumpers use the same maths as the game's own.
 - **Start / Checkpoint / Finish:** where you spawn, where you respawn, and where the timer stops. They're only visible while editing. In play mode they're invisible and you pass straight through them, so place them on the ground the player rolls over.
 - **Kill zone:** respawns you at the last checkpoint. It's only visible while editing. Levels also have an optional kill height.
+
+**Jump arcs.** While editing, the selected jump pad, cog launcher, or platform, cylinder, sphere or wedge with the Jump pad surface shows a yellow arc: the path you'd fly along when it throws you. The piece you're about to place shows its arc too. The arc uses the game's own gravity and air drag, and assumes you arrive at a standstill and don't steer. It ends with a dot where you'd hit another piece, or after 4 seconds, or below the kill height. A jump pad or Jump pad surface throws you straight out of its top (out of the slope, on a wedge). A cog's arc starts at the top of the wheel, at the speed of its rim, as if you let go there. Ramps with the Jump pad surface, and bumpers, have no arc, since where they send you depends on where you hit them. To see the arcs of every pad at once, tick **Show jump arcs for every pad** in the Controls tab.
 
 ### Moving pieces
 
@@ -210,6 +223,7 @@ Files saved by versions before 0.4 contain no objects (an old bug lost them on s
 | `Editor/GridSnap` | false | Start with snapping on (also G in game) |
 | `Editor/GridSize` | 0.5 | Snapping grid size in metres |
 | `Editor/SnapToObjects` | true | While snapping, lock pieces against nearby objects' faces, edges and centres |
+| `Editor/ShowAllJumpArcs` | false | Draw the jump arc of every jump pad, Jump pad surface and cog while editing, not only the selected one. Also in the Controls tab |
 | `Editor/HidePlayerInEditor` | false | Hide your character while editing (also H in game, or the panel checkbox) |
 | `Debug/EnableDebugCommands` | false | Development aid; see below |
 

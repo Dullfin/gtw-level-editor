@@ -825,6 +825,7 @@ namespace GTWLevelEditor
             float ui = UiScaleFactor;
 
             DrawLaunchPaths(cam, ui);
+            DrawJumpArcs(cam, ui);
             DrawMotionPaths(cam, ui);
             DrawJumpZones(cam, ui);
             DrawSnapGuides(cam, ui);

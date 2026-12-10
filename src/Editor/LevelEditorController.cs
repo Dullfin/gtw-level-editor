@@ -1256,6 +1256,7 @@ namespace GTWLevelEditor
             }
             if (_level.name != nameBefore || _level.useKillHeight != killBefore || !Mathf.Approximately(_level.killHeight, killYBefore)) MarkChanged();
             EndCard();
+            DrawLevelCheck();
             DrawSavedLevels();
         }
 
