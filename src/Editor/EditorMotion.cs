@@ -120,7 +120,7 @@ namespace GTWLevelEditor
         {
             foreach (var o in _objects)
             {
-                if (o == null || !o.Data.HasMotion) continue;
+                if (o == null || !o.Data.HasMotion || o.Data.editorHidden) continue;
                 var d = o.Data;
                 var a = ToGui(cam, d.position, out var av);
                 switch (d.Motion)

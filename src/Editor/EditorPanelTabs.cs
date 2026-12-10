@@ -11,9 +11,10 @@ namespace GTWLevelEditor
     {
         public ConfigEntry<bool> ShowHelpWindow;
 
-        private enum PanelTab { Object, Level, Prefabs, Controls }
-        private static readonly string[] PanelTabNames = { "Object", "Level", "Prefabs", "Controls" };
+        private enum PanelTab { Object, Level, Prefabs, Controls, Pieces }
+        private static readonly string[] PanelTabNames = { "Object", "Level", "Prefabs", "Controls", "Pieces" };
         private PanelTab _panelTab = PanelTab.Object;
+        private GUIStyle _tabStyle;
 
         /// <summary>Whether the floating Controls window shows while editing (remembered in the config).</summary>
         private bool HelpVisible
@@ -24,7 +25,15 @@ namespace GTWLevelEditor
 
         private void DrawPanelTabs()
         {
-            int tab = GUILayout.Toolbar((int)_panelTab, PanelTabNames, Theme.Segment);
+            // Equal-width tabs across the panel, wrapping onto a second row when they can't all fit
+            // (a plain toolbar would push past the panel's edge).
+            if (_tabStyle == null) _tabStyle = new GUIStyle(Theme.Segment) { padding = new RectOffset(4, 4, 6, 6) };
+            float room = _window.width - GUI.skin.window.padding.horizontal - 4f;
+            float widest = 0f;
+            foreach (var n in PanelTabNames) widest = Mathf.Max(widest, _tabStyle.CalcSize(new GUIContent(n)).x + _tabStyle.margin.horizontal);
+            int columns = Mathf.Clamp(Mathf.FloorToInt(room / Mathf.Max(1f, widest)), 1, PanelTabNames.Length);
+            columns = Mathf.CeilToInt(PanelTabNames.Length / (float)Mathf.CeilToInt(PanelTabNames.Length / (float)columns)); // even rows
+            int tab = GUILayout.SelectionGrid((int)_panelTab, PanelTabNames, columns, _tabStyle, GUILayout.Width(room));
             if (tab != (int)_panelTab) SetPanelTab((PanelTab)tab);
             GUILayout.Space(6);
         }

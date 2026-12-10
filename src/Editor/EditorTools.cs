@@ -93,6 +93,7 @@ namespace GTWLevelEditor
         {
             PushUndo();
             var copy = data.Clone();
+            MakeLoneCopy(copy);
             var size = data.Kind == ObjectKind.Ramp ? 4f : data.scale.x;
             copy.position += Vector3.right * Mathf.Max(1f, size + 0.5f);
             var o = LevelObject.Create(copy, _root);
@@ -242,7 +243,7 @@ namespace GTWLevelEditor
                 if (EditorKeys.Down(EditorAction.DeleteSelected) && GroupActive) DeleteSelection();
                 else if (EditorKeys.Down(EditorAction.DeleteSelected) && _selected != null)
                 {
-                    if (_selected.IsRamp && _selectedPoint >= 0 && _selected.Data.points.Count > 2)
+                    if (_selected.IsRamp && !_selected.Data.locked && _selectedPoint >= 0 && _selected.Data.points.Count > 2)
                     {
                         PushUndo();
                         DeleteRampPoint(_selected);
@@ -344,7 +345,7 @@ namespace GTWLevelEditor
         {
             _hoverKind = DragKind.None;
             _hoverAxis = -1;
-            if (_selected == null || MouseOverWindow()) return;
+            if (_selected == null || _selected.Data.locked || MouseOverWindow()) return;
             float best = HandlePick;
 
             bool group = GroupActive;
@@ -845,7 +846,7 @@ namespace GTWLevelEditor
             }
 
             if (_cursorMode) DrawSelectionOverlay(cam, ui);
-            if (!_cursorMode || _selected == null) return;
+            if (!_cursorMode || _selected == null || _selected.Data.locked) return; // a locked piece has no handles
 
             if (HasCogCameraMarker) DrawCogCameraMarker(cam, ui);
 
@@ -952,7 +953,7 @@ namespace GTWLevelEditor
             var color = new Color(1f, 0.75f, 0.2f, 0.9f);
             foreach (var o in _objects.Concat(_ghost != null ? new[] { _ghost } : new LevelObject[0]))
             {
-                if (o == null || (o.Kind != ObjectKind.Launcher && o.Kind != ObjectKind.WallLauncher)) continue;
+                if (o == null || o.Data.editorHidden || (o.Kind != ObjectKind.Launcher && o.Kind != ObjectKind.WallLauncher)) continue;
                 var a = ToGui(cam, o.transform.position, out var av);
                 var b = ToGui(cam, o.LaunchEnd, out var bv);
                 if (!av || !bv) continue;
@@ -972,7 +973,7 @@ namespace GTWLevelEditor
         {
             foreach (var o in _objects)
             {
-                if (o == null || !o.JumpZoneCorners(_zoneCorners)) continue;
+                if (o == null || o.Data.editorHidden || !o.JumpZoneCorners(_zoneCorners)) continue;
                 var color = o == _selected ? new Color(1f, 0.6f, 0.15f, 0.95f) : new Color(1f, 0.6f, 0.15f, 0.35f);
                 for (int e = 0; e < BoxEdges.Length; e += 2)
                 {

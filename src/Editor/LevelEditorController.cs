@@ -311,6 +311,7 @@ namespace GTWLevelEditor
             if (CursorModeKey.Value.IsDown()) SetCursorMode(!_cursorMode);
             bool typing = GUIUtility.keyboardControl != 0;
             if (!typing) HandleShortcuts();
+            UpdatePiecesKeys(typing);
             if (!typing && !Ctrl && EditorKeys.Down(EditorAction.HidePlayer)) TogglePlayerHidden();
 
             if (_cursorMode)
@@ -480,6 +481,7 @@ namespace GTWLevelEditor
                 if (h.distance >= bestDist) continue;
                 if (playerRoot != null && h.collider.transform.IsChildOf(playerRoot)) continue;
                 if (_ghost != null && h.collider.transform.IsChildOf(_ghost.transform)) continue;
+                if (HiddenInEditor(h.collider)) continue; // hidden pieces can't be aimed at
                 best = h;
                 bestDist = h.distance;
             }
@@ -494,6 +496,7 @@ namespace GTWLevelEditor
             {
                 var obj = h.collider.GetComponentInParent<LevelObject>();
                 if (obj == null || obj == _ghost || h.distance >= bestDist) continue;
+                if (IsEditing && !PickableInWorld(obj)) continue; // hidden or locked
                 best = obj;
                 bestDist = h.distance;
             }
@@ -505,6 +508,7 @@ namespace GTWLevelEditor
         private void SpawnGhost(LevelObjectData data)
         {
             DestroyGhost();
+            MakeLoneCopy(data); // a copy to place doesn't join the original's group
             _ghost = LevelObject.Create(data, _root);
             _ghost.SetGhost(true);
             _ghost.SetEditorVisible(true);
@@ -560,6 +564,7 @@ namespace GTWLevelEditor
 
         private void DeleteObject(LevelObject obj, bool undo = true)
         {
+            if (undo && obj.Data.locked) { Toast("It's locked. Unlock it in the Pieces tab to delete it."); return; }
             if (undo) PushUndo();
             _objects.Remove(obj);
             if (_selected == obj) _selected = null;
@@ -571,7 +576,7 @@ namespace GTWLevelEditor
             if (obj != _selected)
             {
                 _selectedPoint = -1;
-                if (obj != null) SetPanelTab(PanelTab.Object); // picking something shows its settings
+                if (obj != null && _panelTab != PanelTab.Pieces) SetPanelTab(PanelTab.Object); // picking something shows its settings (the Pieces list shows it already)
             }
             _selected = obj;
             _group.Clear(); // a plain select picks just this one; SetSelection rebuilds a group after
@@ -993,7 +998,7 @@ namespace GTWLevelEditor
             $"{K("Click")} select an object, then drag its handles{gap}{K("Drag")} box-select several{gap}{K("Shift+Click")} add / remove{gap}{BC(EditorAction.SelectAll)} all" +
             $"\nWith several selected, the yellow-outlined one carries the handles; moving or rotating it takes the rest along{gap}{B(EditorAction.HandlesMove)} move (yellow square: along the ground){gap}{B(EditorAction.HandlesRotate)} rotate{gap}{B(EditorAction.HandlesScale)} scale" +
             $"\n{K("Drag")} a ramp's white points to reshape it ({K("Shift")} for up / down); a chosen point gets handles: {B(EditorAction.HandlesMove)} move, {B(EditorAction.HandlesRotate)} bank, {B(EditorAction.HandlesScale)} width. Click the ramp itself for whole-ramp handles" +
-            $"\n{B(EditorAction.DeleteSelected)} removes the chosen point, object or selection" +
+            $"\n{B(EditorAction.DeleteSelected)} removes the chosen point, object or selection{gap}{B(EditorAction.FocusSelection)} frame the selection{gap}{BC(EditorAction.Group)} group (Alt+click picks one piece)" +
             $"\n{K("Hold right mouse")} look around, with {B(EditorAction.CameraForward)}{B(EditorAction.CameraLeft)}{B(EditorAction.CameraBack)}{B(EditorAction.CameraRight)} to fly, {B(EditorAction.CameraDown)} / {B(EditorAction.CameraUp)} down / up{gap}{K("Wheel")} move forward / back{gap}{B(EditorAction.HidePlayer)} hide player" +
             $"\n{BC(EditorAction.Undo)} undo{gap}{BC(EditorAction.Redo)} redo{gap}{BC(EditorAction.Duplicate)} duplicate{gap}{BC(EditorAction.Copy)} / {BC(EditorAction.Paste)} copy / paste";
 
@@ -1155,6 +1160,7 @@ namespace GTWLevelEditor
                 case PanelTab.Level: DrawLevelTab(); break;
                 case PanelTab.Prefabs: DrawPrefabsTab(); break;
                 case PanelTab.Controls: DrawControlsTab(); break;
+                case PanelTab.Pieces: DrawPiecesTab(); break;
             }
             EndPanelScroll();
             RunLater();
@@ -1279,6 +1285,7 @@ namespace GTWLevelEditor
             var d = obj.Data;
             Theme.Section("Selected  ·  " + KindName(d.Kind));
             BeginCard();
+            DrawPieceNameField(obj);
             if (d.Kind == ObjectKind.Prop) GUILayout.Label("Game prop: " + (GameArt.FindProp(d.prop)?.Name ?? d.prop + " (not in this PC's copy)"), Theme.Hint);
             if (d.Kind == ObjectKind.GameRamp) GUILayout.Label("Game ramp: " + (GameArt.FindRamp(d.prop)?.Name ?? d.prop + " (not in this PC's copy)"), Theme.Hint);
             d.position = VectorField("Position", "pos", d.position, 0.5f);

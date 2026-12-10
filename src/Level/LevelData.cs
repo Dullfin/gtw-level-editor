@@ -197,6 +197,16 @@ namespace GTWLevelEditor
         /// <summary>Let the track twist freely with the curve (needed for loops) instead of keeping its "up" pointing at the sky.</summary>
         public bool followTwist;
 
+        // ---- editor only (the Pieces tab); play mode ignores them ----
+        /// <summary>An optional name shown in the Pieces tab instead of the kind (empty: none).</summary>
+        public string name = "";
+        /// <summary>The saved group the piece belongs to, by name (empty: none). Clicking one piece of a group selects all of it.</summary>
+        public string group = "";
+        /// <summary>Can't be clicked, box-selected, moved or deleted in the world; still selectable from the Pieces tab.</summary>
+        public bool locked;
+        /// <summary>Not drawn while editing and can't be clicked or aimed at. Play mode shows it as normal.</summary>
+        public bool editorHidden;
+
         // The enums are saved as names; parsing a name is slow and these are read hundreds of times a frame
         // (overlays, the panel, snapping), so each keeps the last name it parsed and its value.
         // Private fields: JsonUtility doesn't save them.

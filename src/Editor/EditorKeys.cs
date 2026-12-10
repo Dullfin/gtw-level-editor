@@ -21,6 +21,8 @@ namespace GTWLevelEditor
         CameraForward, CameraBack, CameraLeft, CameraRight, CameraDown, CameraUp,
         // with Ctrl held
         Undo, Redo, Copy, Paste, Duplicate, SelectAll,
+        // added later (saved by name, so new ones go at the end)
+        FocusSelection, Group,
     }
 
     /// <summary>
@@ -94,6 +96,7 @@ namespace GTWLevelEditor
             Add(EditorAction.CameraRight, Mouse, "Camera right", KeyCode.D);
             Add(EditorAction.CameraDown, Mouse, "Camera down", KeyCode.Q);
             Add(EditorAction.CameraUp, Mouse, "Camera up", KeyCode.E, KeyCode.Space);
+            Add(EditorAction.FocusSelection, Mouse, "Frame the camera on the selection", KeyCode.F);
 
             Add(EditorAction.Undo, WithCtrl, "Undo (Ctrl+Shift: redo)", KeyCode.Z);
             Add(EditorAction.Redo, WithCtrl, "Redo", KeyCode.Y);
@@ -101,6 +104,7 @@ namespace GTWLevelEditor
             Add(EditorAction.Paste, WithCtrl, "Paste", KeyCode.V);
             Add(EditorAction.Duplicate, WithCtrl, "Duplicate", KeyCode.D);
             Add(EditorAction.SelectAll, WithCtrl, "Select everything (mouse mode)", KeyCode.A);
+            Add(EditorAction.Group, WithCtrl, "Group the selection (Ctrl+Shift: ungroup)", KeyCode.G);
         }
 
         /// <summary>Binds every action to the config; missing or unreadable entries use the defaults.</summary>

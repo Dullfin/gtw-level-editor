@@ -211,6 +211,7 @@ namespace GTWLevelEditor
             RefreshTexture();
             RefreshProp();
             RefreshGameModel();
+            RefreshEditorHidden();
         }
 
         /// <summary>Rebuilds the ramp mesh when its points or shape changed; the collider only while not a ghost.</summary>
@@ -282,6 +283,8 @@ namespace GTWLevelEditor
         public void SetEditorVisible(bool editing)
         {
             if ((Data.Kind == ObjectKind.KillZone || IsMarker) && _renderer != null) _renderer.enabled = editing;
+            _inEditor = editing;
+            ApplyEditorHidden(); // hidden pieces show again in play mode
         }
 
         public Bounds GetBounds() => _renderer != null ? _renderer.bounds : new Bounds(transform.position, Vector3.one);

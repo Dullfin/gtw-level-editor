@@ -9,6 +9,7 @@ An in-game level editor for **Get To Work**, as a BepInEx 5 plugin. Build a cour
 - The game's own materials (wood ramp, concrete, bricks, steel, gold and more) on platforms, wedges, cylinders, spheres, ramps and signs.
 - Start, checkpoints, finish with a timer and best time, kill zones and a kill height.
 - Move / rotate / scale handles, box selection of several pieces, undo and redo, copy and paste.
+- A list of every piece, with names, saved groups, and hiding and locking pieces while you edit.
 - Prefabs: save a set of pieces once and place it in any level.
 - Levels save as single JSON files that are easy to share.
 
@@ -102,6 +103,7 @@ A selected ramp's panel has:
 | Left click | Select an object (click empty space to deselect) |
 | Left drag | Draw a box to select every piece whose centre is inside it (hold Shift to add to the selection) |
 | Shift+click | Add a piece to the selection, or take it out |
+| Alt+click | Select one piece of a saved group on its own |
 | Ctrl+A | Select everything |
 | W / E / R | Move / rotate / scale handles |
 | Drag an arrow, ring or box | Move along an axis, rotate, or scale. The yellow square moves along the ground; the white centre box scales evenly |
@@ -110,21 +112,32 @@ A selected ramp's panel has:
 | Delete | Delete the chosen ramp point, or the selected object or pieces |
 | Hold right mouse | Look around. While holding it, W / A / S / D fly the camera, Q / E (or Space) go down / up, and Shift goes faster |
 | Mouse wheel | Move the camera forward / back |
+| F | Frame the camera on the selection |
 | H | Hide or show your character |
 | Ctrl+Z / Ctrl+Y | Undo / redo (panel edits included) |
 | Ctrl+D | Duplicate the selection |
 | Ctrl+C / Ctrl+V | Copy / paste |
+| Ctrl+G / Ctrl+Shift+G | Group the selection / take it out of its group |
 
 **Selecting several pieces:** every selected piece gets an outline. The last one you picked has a yellow outline and carries the handles: moving it moves the whole selection, and rotating it turns the rest around it. Scaling and the panel's settings work on one piece at a time, so the panel shows **Copy**, **Duplicate** and **Delete** for the group instead. Ctrl+C copies the whole selection. Ctrl+V pastes it beside the originals in mouse mode, or on the surface under the crosshair while flying, so you can reuse a section anywhere, even in another level. A level only has one Start, so a copied Start isn't pasted.
 
 **Prefabs:** to reuse a piece or a whole section in other levels, select it (drag a box around several pieces) and press **Save as prefab…** in the panel, or open the **Prefabs** tab. Name it and press **Save prefab**. The Prefabs tab shows your prefabs as a grid of pictures, drawn from each prefab when you open the tab. In any level or world, click a picture to place a copy on the surface in the middle of your view. The copy is selected, so you can drag or turn it into place, and Ctrl+Z removes it. **New folder** makes a folder in the one you have open. Click a folder to open it, and use the path above the grid to go back. New prefabs are saved into the open folder. Each tile's **...** button renames it, moves a prefab to another folder, or deletes it. Deleting moves the file or folder to the Recycle Bin. Prefabs are saved in `Get To Work\BepInEx\LevelEditor\Prefabs\`, one JSON file each, with folders as ordinary folders, so you can share them like levels. The Start isn't saved in prefabs, since a level has only one.
 
-The panel has four tabs:
-- **Object:** the selected object's position, rotation, size, colour, texture, surface, launch speed and motion. Selecting an object switches to this tab.
+**Pieces, hiding and locking.** The panel's **Pieces** tab lists every piece in the level. Type in the search box to find pieces by name or kind. Click a row to select that piece, or Shift+click to add it to the selection. Double-click a row, or press **F** in mouse mode, to move the camera so the selection fills the view. Each row has two buttons on the left:
+- **The eye** hides the piece while you edit, so you can reach pieces behind or inside it. A hidden piece isn't drawn and can't be clicked or aimed at. In play mode it's there as normal.
+- **The lock** protects the piece: it can't be clicked, box-selected, moved or deleted in the world. You can still select it in the list and change its settings in the Object tab.
+
+To give a piece a name, type it in the **Name** box at the top of its Object tab. The list shows the name instead of the kind, such as "Checkpoint 2" or "Last jump".
+
+**Saved groups.** Select several pieces and press **Ctrl+G**, or **Group…** in the panel, then type a name. A group is saved with the level. Clicking any piece of a group in the world selects the whole group, so it moves as one; Alt+click selects just the piece you clicked. In the Pieces tab a group is a folder row: click it to select the group, click its arrow to fold it, and press **Rename** to rename it. **Ctrl+Shift+G** (or **Ungroup**) takes the selected pieces out of their group. Copies (paste, duplicate and prefabs) get a group of their own, named after the original with "copy" added, so they don't join the original group.
+
+The panel has five tabs:
+- **Object:** the selected object's name (optional), position, rotation, size, colour, texture, surface, launch speed and motion. Selecting an object switches to this tab.
 
 **Textures.** Platforms, wedges, cylinders, spheres, ramps and signs can use the game's own materials. Pick one from the tiles under **Colour**, or press **None** for plain colour. The list: Wood ramp, Hardwood floor, Concrete floor, Rough concrete, Tiled concrete, White bricks, Office wall, Corrugated steel, Steel, Old steel, Painted metal, Gold, Ancient gold, Black plastic and Grey grid. Any of the game's grid textures the world has loaded, such as GridOrange512, follow them. Each comes with its surface detail (normal map) and how metallic and shiny it is, and loads from the game's files the first time it's used, so it works in every world. The texture keeps its size however you stretch the piece, so it lines up across pieces. Picking a material sets **Texture m**, how many metres one repeat covers, to that material's natural size; change it to suit. The colour tints the material: a new one starts on white, so it looks as it does in the game. With several pieces selected, the panel's **Surface texture** section puts a material on all of them at once.
 - **Level:** the level's name, Save, New, the kill height, and your saved levels to load.
 - **Prefabs:** save the selection as a prefab, and place, organise into folders, rename or delete your prefabs.
+- **Pieces:** every piece in the level, with search, hiding, locking and groups (see above). While this tab is open, selecting a piece in the world highlights it in the list instead of switching to the Object tab.
 - **Controls:** every control, plus display options: show or hide the Controls window, the docked layout, hiding your character, and an editor timing readout (frame rate and how much of each frame the editor takes).
 
 Drag the X / Y / Z letters left or right to change a value smoothly (hold Shift for fine changes), or type an exact number.
