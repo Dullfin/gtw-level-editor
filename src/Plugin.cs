@@ -67,6 +67,8 @@ namespace GTWLevelEditor
                 "Snapping grid size in metres (0.25, 0.5, 1 or 2 from the panel's Controls tab).");
             editor.ObjectSnap = Config.Bind("Editor", "SnapToObjects", true,
                 "While snapping, lock pieces flush against nearby objects' faces and line them up with their edges and centres.");
+            editor.ShowAllJumpArcs = Config.Bind("Editor", "ShowAllJumpArcs", false,
+                "While editing, draw the jump arc of every jump pad, Jump pad surface and cog, not only the selected one.");
             editor.GridSnap = Config.Bind("Editor", "GridSnap", false,
                 "Start with grid snapping on (0.5 m steps, 15Â° turns). Toggle in game with G.");
             editor.UiScale = Config.Bind("Editor", "UiScale", 1f,
