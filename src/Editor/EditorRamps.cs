@@ -199,7 +199,7 @@ namespace GTWLevelEditor
             GUILayout.EndHorizontal();
             if (_selectedPoint < 0)
             {
-                GUILayout.Label("Click a white point (or use the arrows) to edit one point. Its handles then move it (W), bank it (E) and widen it (R).", Theme.Hint);
+                Hint("Click a white point (or use the arrows) to edit one point. Its handles then move it (W), bank it (E) and widen it (R).");
                 RememberRampStyle(d);
                 return;
             }
@@ -210,7 +210,7 @@ namespace GTWLevelEditor
             if (newWorld != world) pt.position = obj.transform.InverseTransformPoint(newWorld);
             pt.width = Mathf.Clamp(FloatField("Width", "ptW", pt.width, 0.5f), 0.2f, 60f);
             pt.bank = Mathf.Clamp(FloatField("Bank", "ptB", pt.bank, 5f), -180f, 180f);
-            GUILayout.Label("Bank: positive raises the right edge.", Theme.Hint);
+            Hint("Bank: positive raises the right edge.");
 
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Insert point after"))

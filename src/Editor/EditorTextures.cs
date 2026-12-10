@@ -96,7 +96,7 @@ namespace GTWLevelEditor
                     foreach (var o in targets) { o.Data.textureSize = size; o.Refresh(); }
                 }
             }
-            GUILayout.Label("The game's own materials, with their surface detail and shine. The colour tints them: white shows them as in the game. Texture m is how many metres one repeat covers.", Theme.Hint);
+            Hint("The game's own materials, with their surface detail and shine. The colour tints them: white shows them as in the game. Texture m is how many metres one repeat covers.");
         }
 
         /// <summary>The button that makes the one-time copy of the game's scene-only materials and props.</summary>

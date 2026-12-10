@@ -270,11 +270,12 @@ namespace GTWLevelEditor
         private void DrawGroupPanel()
         {
             var pieces = SelectionList();
+            _hintsFor = null; // no folding sections here: hints show as they are
             Theme.Section($"Selected  ·  {pieces.Count} pieces");
             BeginCard();
             var counts = pieces.GroupBy(o => o.Kind).Select(g => $"{g.Count()} × {KindName(g.Key)}");
             GUILayout.Label(string.Join(", ", counts), Theme.Hint);
-            GUILayout.Label($"The handles sit on the last piece you picked ({KindName(_selected.Kind)}). Moving or rotating it carries the rest along. Scale and settings are one piece at a time: Shift+click a piece to pick just that one out, or click it on its own.", Theme.Hint);
+            GUILayout.Label($"The handles sit on the last piece you picked ({KindName(_selected.Kind)}). Moving or rotating it carries the rest along. Scaling is one piece at a time, and so are settings the pieces don't share: Shift+click a piece to take it out of the selection, or click it on its own.", Theme.Hint);
             EndCard();
 
             GUILayout.BeginHorizontal();
@@ -282,6 +283,7 @@ namespace GTWLevelEditor
             if (GUILayout.Button("Duplicate")) DuplicateSelection();
             if (GUILayout.Button("Delete", Theme.DangerButton)) DeleteSelection();
             GUILayout.EndHorizontal();
+            DrawGroupSharedFields(pieces);
             if (pieces.Any(o => o.CanTexture))
             {
                 Theme.Section("Surface texture");

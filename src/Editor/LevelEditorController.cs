@@ -1273,108 +1273,24 @@ namespace GTWLevelEditor
             GUILayout.Label(LevelsDirectory, Theme.Hint);
         }
 
+        /// <summary>
+        /// One selected piece: the header (with Duplicate and Delete), then its settings in sections that fold
+        /// open and closed. A section with nothing for this kind of piece is left out. See EditorInspector.
+        /// </summary>
         private void DrawSelected(LevelObject obj)
         {
             if (_fieldTextOwner != obj) { _fieldText.Clear(); _fieldTextOwner = obj; }
             var d = obj.Data;
-            Theme.Section("Selected  ·  " + KindName(d.Kind));
+            DrawSelectedHeader(obj);
             BeginCard();
             if (d.Kind == ObjectKind.Prop) GUILayout.Label("Game prop: " + (GameArt.FindProp(d.prop)?.Name ?? d.prop + " (not in this PC's copy)"), Theme.Hint);
             if (d.Kind == ObjectKind.GameRamp) GUILayout.Label("Game ramp: " + (GameArt.FindRamp(d.prop)?.Name ?? d.prop + " (not in this PC's copy)"), Theme.Hint);
-            d.position = VectorField("Position", "pos", d.position, 0.5f);
-            d.rotation = VectorField("Rotation", "rot", d.rotation, 15f);
-            if (d.Kind == ObjectKind.Ramp) DrawRampFields(obj);
-            else if (d.Kind == ObjectKind.Pendulum) d.length = Mathf.Clamp(FloatField("Length m", "len", d.length, 0.25f), 0.5f, 40f);
-            else d.scale = ClampScale(VectorField("Size", "scl", d.scale, 0.25f));
-            if (d.Kind == ObjectKind.Cylinder)
-            {
-                d.hollow = GUILayout.Toggle(d.hollow, "Hollow (an open tube you can roll through)");
-                if (d.hollow)
-                {
-                    float maxWall = Mathf.Max(0.05f, Mathf.Min(d.scale.x, d.scale.z) * 0.5f - 0.05f);
-                    d.wallThickness = Mathf.Clamp(FloatField("Wall m", "wall", d.wallThickness, 0.1f), 0.05f, maxWall);
-                    d.cutsPlatforms = GUILayout.Toggle(d.cutsPlatforms, "Cut through platforms (a hole where it passes through one)");
-                    GUILayout.Label("Size X / Z set the outside diameter and Y the length. Turn it with Rotation to lie it on its side.", Theme.Hint);
-                }
-            }
-            if (d.Kind == ObjectKind.Wedge)
-            {
-                GUILayout.BeginHorizontal();
-                GUILayout.Label("Slope curve", GUILayout.Width(110));
-                float curve = GUILayout.HorizontalSlider(Mathf.Clamp(d.slopeCurve, -1f, 1f), -1f, 1f, GUILayout.ExpandWidth(true));
-                curve = Mathf.Round(curve * 20f) / 20f;
-                GUILayout.Label(curve < 0f ? $"in {-curve * 100f:0}%" : curve > 0f ? $"out {curve * 100f:0}%" : "straight", GUILayout.Width(80));
-                if (GUILayout.Button("Reset", Theme.GhostButton, GUILayout.Width(64))) curve = 0f;
-                GUILayout.EndHorizontal();
-                d.slopeCurve = curve;
-                GUILayout.Label("Bend the slope in (a smooth run-up, like a quarter pipe) or out (a rounded hill). With Scale handles (R), drag the pink handle on the slope's edge.", Theme.Hint);
-            }
-            if (d.HasForce) d.force = Mathf.Max(0f, FloatField("Launch m/s", "force", d.force, 1f));
-            if (d.Kind == ObjectKind.Launcher || d.Kind == ObjectKind.WallLauncher)
-            {
-                d.travel = Mathf.Clamp(FloatField("Travel m", "travel", d.travel, 0.5f), 0.5f, 50f);
-                GUILayout.Label("Grab it and it shoots along the arrow, then throws you. Tilt it with Rotation X.", Theme.Hint);
-            }
-            if (d.Kind == ObjectKind.CogLauncher)
-            {
-                d.spin = Mathf.Clamp(FloatField("Spin °/s", "spin", d.spin, 15f), -1080f, 1080f);
-                GUILayout.Label("Grab the cog to ride it; let go to fly off. Negative spin turns the other way.", Theme.Hint);
-                DrawCogCameraFields(obj);
-            }
-            if (d.Kind == ObjectKind.Sign) DrawSignFields(d);
-            if (d.Kind == ObjectKind.Checkpoint && GUILayout.Button("Play from this checkpoint (practice run)")) Later(() => PlayFromCheckpoint(obj));
-
-            if (d.IsSolidShape)
-            {
-                GUILayout.Space(2);
-                GUILayout.Label("Surface", Theme.Hint);
-                var surfaces = (SurfaceType[])Enum.GetValues(typeof(SurfaceType));
-                int chosen = SegmentRow(Array.IndexOf(surfaces, d.Surface), Array.ConvertAll(surfaces, s => s == SurfaceType.JumpPad ? "Jump pad" : s.ToString()));
-                if (chosen >= 0 && surfaces[chosen] != d.Surface)
-                {
-                    d.Surface = surfaces[chosen];
-                    if (d.Surface == SurfaceType.JumpPad && d.force <= 0f) d.force = 20f;
-                    if (d.Surface == SurfaceType.Slippery) { d.iceFriction = 0f; d.iceSteering = 1f; d.iceDrag = 1f; }
-                }
-                if (d.Surface == SurfaceType.Slippery)
-                {
-                    d.iceFriction = PercentSlider("Friction", d.iceFriction);
-                    d.iceSteering = PercentSlider("Steering", d.iceSteering);
-                    d.iceDrag = PercentSlider("Air drag", d.iceDrag);
-                    GUILayout.Label("How much of the main game's grip, steering and slowing drag you keep on it. 100% is normal ground; 0% friction means you can't roll up it.", Theme.Hint);
-                }
-                else if (d.Surface == SurfaceType.Sticky)
-                    GUILayout.Label("Grab it to stick on, even upside down.", Theme.Hint);
-                else if (d.Surface == SurfaceType.JumpPad)
-                {
-                    if (d.Kind == ObjectKind.Platform || d.Kind == ObjectKind.Cylinder || d.Kind == ObjectKind.Sphere)
-                    {
-                        GUILayout.BeginHorizontal();
-                        GUILayout.Label("Launch zone", GUILayout.Width(110));
-                        d.padHeight = GUILayout.HorizontalSlider(d.padHeight, 0f, 3f, GUILayout.ExpandWidth(true));
-                        GUILayout.Label(d.padHeight < 0.01f ? "off" : $"{d.padHeight:0.00} m", GUILayout.Width(64));
-                        GUILayout.EndHorizontal();
-                        d.padHeight = d.padHeight < 0.02f ? 0f : Mathf.Round(d.padHeight * 20f) / 20f;
-                        GUILayout.Label("The orange box: rolling into it throws you along the pad's up, before you touch the top. At \"off\" you bounce on contact.", Theme.Hint);
-                    }
-                    else
-                        GUILayout.Label("Bounces you off the surface you land on at the launch speed. Tilt it to aim.", Theme.Hint);
-                }
-            }
-
-            if (obj.HasGameModel)
-                d.gameModel = GUILayout.Toggle(d.gameModel, "Use the game's model (looks only: it plays the same either way)");
-            var colour = SwatchRow("Colour", 70f, Palette, d.color, SameColour);
-            if (colour.HasValue) d.color = colour.Value;
-            if (obj.CanTexture) DrawTextureFields(new List<LevelObject> { obj }, false);
-            EndCard();
-
+            DrawTransformSection(obj);
+            DrawShapeSection(obj);
+            DrawGameplaySection(obj);
+            DrawLookSection(obj);
             if (d.CanMove) DrawMotionFields(d);
-
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Duplicate")) DuplicateSelected();
-            if (GUILayout.Button("Delete", Theme.DangerButton)) DeleteObject(obj);
-            GUILayout.EndHorizontal();
+            EndCard();
         }
 
         private static bool SameColour(Color a, Color b) =>
@@ -1494,7 +1410,7 @@ namespace GTWLevelEditor
                 }
             }
             GUILayout.EndHorizontal();
-            GUILayout.Label("Drag the camera marker (the blue dot joined to the cog) to move it, or \"Use my view\" to put it where you are. It always looks at the cog's centre and turns with the cog's rotation.", Theme.Hint);
+            Hint("Drag the camera marker (the blue dot joined to the cog) to move it, or \"Use my view\" to put it where you are. It always looks at the cog's centre and turns with the cog's rotation.");
         }
 
         private static readonly Color[] SignTextColours =
@@ -1514,7 +1430,7 @@ namespace GTWLevelEditor
             d.signBoard = GUILayout.Toggle(d.signBoard, "Show the board (off: the text floats, and you pass through it)");
             d.signBothSides = GUILayout.Toggle(d.signBothSides, "Text on the back too");
             d.signMono = GUILayout.Toggle(d.signMono, "Monospace (for ASCII art: equal-width letters, lines kept as typed)");
-            GUILayout.Label("The text fits itself to the board: stretch Size X / Y for more room. Turn the sign with Rotation Y (or the turn keys while placing).", Theme.Hint);
+            Hint("The text fits itself to the board: stretch Size X / Y for more room. Turn the sign with Rotation Y (or the turn keys while placing).");
         }
 
         private static float PercentSlider(string label, float value)
