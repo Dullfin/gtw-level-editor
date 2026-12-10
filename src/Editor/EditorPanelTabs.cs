@@ -69,6 +69,7 @@ namespace GTWLevelEditor
             GUILayout.Label("Placed and moved pieces lock flush against nearby objects' faces and line up with their edges and centres (they light up blue). Otherwise their centre snaps to the grid. Pieces resting on a surface keep their height.", Theme.Hint);
             EndCard();
 
+            DrawHandleSpaceSettings();
             DrawKeyBindings();
             DrawProbeSection();
         }

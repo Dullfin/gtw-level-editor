@@ -17,7 +17,7 @@ namespace GTWLevelEditor
         // drawing a ramp
         BankLeft, BankRight, ResetRampPoint, RemoveRampPoint, FinishRamp,
         // mouse mode
-        HandlesMove, HandlesRotate, HandlesScale, DeleteSelected,
+        HandlesMove, HandlesRotate, HandlesScale, HandleSpace, DeleteSelected,
         CameraForward, CameraBack, CameraLeft, CameraRight, CameraDown, CameraUp,
         // with Ctrl held
         Undo, Redo, Copy, Paste, Duplicate, SelectAll,
@@ -87,6 +87,7 @@ namespace GTWLevelEditor
             Add(EditorAction.HandlesMove, Mouse, "Move handles", KeyCode.W);
             Add(EditorAction.HandlesRotate, Mouse, "Rotate handles", KeyCode.E);
             Add(EditorAction.HandlesScale, Mouse, "Scale handles", KeyCode.R);
+            Add(EditorAction.HandleSpace, Mouse, "Handles along the world or the piece's own axes", KeyCode.X);
             Add(EditorAction.DeleteSelected, Mouse, "Delete the selection", KeyCode.Delete);
             Add(EditorAction.CameraForward, Mouse, "Camera forward (right mouse held)", KeyCode.W);
             Add(EditorAction.CameraBack, Mouse, "Camera back", KeyCode.S);

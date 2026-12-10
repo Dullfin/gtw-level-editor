@@ -294,6 +294,7 @@ namespace GTWLevelEditor
             }
             if (GUILayout.Button("Save as prefab…", Theme.AccentButton)) StartSavePrefab();
             if (GUILayout.Button("Select only " + KindName(_selected.Kind), Theme.GhostButton)) Select(_selected);
+            DrawArrangeSection();
         }
 
         private void DuplicateSelection()

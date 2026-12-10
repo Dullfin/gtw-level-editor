@@ -239,6 +239,7 @@ namespace GTWLevelEditor
                 if (!Ctrl && EditorKeys.Down(EditorAction.HandlesMove)) _gizmo = GizmoMode.Move;
                 if (!Ctrl && EditorKeys.Down(EditorAction.HandlesRotate)) _gizmo = GizmoMode.Rotate;
                 if (!Ctrl && EditorKeys.Down(EditorAction.HandlesScale)) _gizmo = GizmoMode.Scale;
+                if (!Ctrl && EditorKeys.Down(EditorAction.HandleSpace) && _drag == DragKind.None) ToggleHandleSpace();
                 if (EditorKeys.Down(EditorAction.DeleteSelected) && GroupActive) DeleteSelection();
                 else if (EditorKeys.Down(EditorAction.DeleteSelected) && _selected != null)
                 {
@@ -333,11 +334,10 @@ namespace GTWLevelEditor
 
         private float GizmoLength(Camera cam, Vector3 center) => Mathf.Max(0.5f, Vector3.Distance(cam.transform.position, center) * 0.16f);
 
-        private Vector3 GizmoAxis(int i) => _gizmo == GizmoMode.Scale && _selected != null
-            ? _selected.transform.rotation * WorldAxes[i]
-            : WorldAxes[i];
+        /// <summary>Handle i's direction: a world axis, or the piece's own in Local mode (see EditorHandleSpace).</summary>
+        private Vector3 GizmoAxis(int i) => HandleAxis(i);
 
-        private Vector3 PlaneHandlePos(Vector3 c, float len) => c + (Vector3.right + Vector3.forward) * len * 0.3f;
+        private Vector3 PlaneHandlePos(Vector3 c, float len) => c + (GizmoAxis(0) + GizmoAxis(2)) * len * 0.3f;
 
         /// <summary>Which handle (ramp point, axis, ring, box) is under the mouse.</summary>
         private void UpdateHover(Camera cam, Vector2 mouse)
@@ -382,7 +382,7 @@ namespace GTWLevelEditor
                     if (pv && Vector2.Distance(ph, mouse) < HandlePick * 1.1f) { _hoverKind = point ? DragKind.PointPlane : DragKind.MovePlane; return; }
                     for (int i = 0; i < 3; i++)
                     {
-                        var e = ToGui(cam, center + WorldAxes[i] * len, out var v);
+                        var e = ToGui(cam, center + GizmoAxis(i) * len, out var v);
                         float d = DistToSegment(mouse, c, e);
                         if (v && d < best) { best = d; _hoverKind = point ? DragKind.PointAxis : DragKind.MoveAxis; _hoverAxis = i; }
                     }
@@ -427,7 +427,7 @@ namespace GTWLevelEditor
                 case GizmoMode.Rotate:
                     for (int i = 0; i < 3; i++)
                     {
-                        var ring = RingPoints(cam, center, WorldAxes[i], len);
+                        var ring = RingPoints(cam, center, GizmoAxis(i), len);
                         for (int k = 0; k < ring.Count - 1; k++)
                         {
                             if (!ring[k].visible || !ring[k + 1].visible) continue;
@@ -498,27 +498,33 @@ namespace GTWLevelEditor
             switch (kind)
             {
                 case DragKind.MoveAxis:
-                    _dragStartT = ClosestOnAxis(ray, _dragStartPos, WorldAxes[axis]) ?? 0f;
+                    _dragAxisVec = GizmoAxis(axis);
+                    _dragStartT = ClosestOnAxis(ray, _dragStartPos, _dragAxisVec) ?? 0f;
                     break;
                 case DragKind.ScaleAxis:
+                    _dragScaleIndex = ScaleComponent(axis);
                     _dragStartT = ClosestOnAxis(ray, _dragStartPos, GizmoAxis(axis)) ?? 1f;
                     if (Mathf.Abs(_dragStartT) < 0.05f) _dragStartT = 0.05f;
                     break;
                 case DragKind.MovePlane:
-                    _dragPlaneNormal = UsablePlane(cam, Vector3.up);
+                    _dragAxisVec = PlaneHandleNormal();
+                    _dragPlaneNormal = UsablePlane(cam, _dragAxisVec);
                     RayPlane(ray, _dragPlaneNormal, _dragStartPos, out _dragStartHit);
                     break;
                 case DragKind.Rotate:
-                    RayPlane(ray, WorldAxes[axis], _dragStartPos, out var h);
+                    _dragAxisVec = GizmoAxis(axis); // fixed for the drag: in Local mode the piece turns under it
+                    RayPlane(ray, _dragAxisVec, _dragStartPos, out var h);
                     _dragStartVec = h - _dragStartPos;
                     break;
                 case DragKind.PointAxis:
                     _dragStartPos = GizmoCenter;
-                    _dragStartT = ClosestOnAxis(ray, _dragStartPos, WorldAxes[axis]) ?? 0f;
+                    _dragAxisVec = GizmoAxis(axis);
+                    _dragStartT = ClosestOnAxis(ray, _dragStartPos, _dragAxisVec) ?? 0f;
                     break;
                 case DragKind.PointPlane:
                     _dragStartPos = GizmoCenter;
-                    _dragPlaneNormal = UsablePlane(cam, Vector3.up);
+                    _dragAxisVec = PlaneHandleNormal();
+                    _dragPlaneNormal = UsablePlane(cam, _dragAxisVec);
                     RayPlane(ray, _dragPlaneNormal, _dragStartPos, out _dragStartHit);
                     break;
                 case DragKind.PointBank:
@@ -607,11 +613,10 @@ namespace GTWLevelEditor
             {
                 case DragKind.MoveAxis:
                 {
-                    var t = ClosestOnAxis(ray, _dragStartPos, WorldAxes[_dragAxis]);
+                    var t = ClosestOnAxis(ray, _dragStartPos, _dragAxisVec);
                     if (t == null) return;
                     if (Mathf.Abs(t.Value - _dragStartT) > 1000f) return;
-                    var pos = _dragStartPos + WorldAxes[_dragAxis] * (t.Value - _dragStartT);
-                    pos = SnapPosition(_selected, BoundsAt(_selected, pos), pos, _dragAxis == 0, _dragAxis == 1, _dragAxis == 2);
+                    var pos = SnapMoveAlong(_selected, _dragStartPos, _dragAxisVec, t.Value - _dragStartT);
                     ShiftPivot(d, pos);
                     d.position = pos;
                     break;
@@ -621,17 +626,14 @@ namespace GTWLevelEditor
                     if (!RayPlane(ray, _dragPlaneNormal, _dragStartPos, out var h)) return;
                     var delta = h - _dragStartHit;
                     if (delta.magnitude > 3f * Vector3.Distance(cam.transform.position, _dragStartPos) + 10f) return;
-                    if (_dragPlaneNormal != Vector3.up) delta = HorizontalFromScreen(cam, delta);
-                    var pos = _dragStartPos + delta;
-                    pos.y = _dragStartPos.y;
-                    pos = SnapPosition(_selected, BoundsAt(_selected, pos), pos, true, false, true);
+                    var pos = PlaneDragTarget(cam, delta, _selected);
                     ShiftPivot(d, pos);
                     d.position = pos;
                     break;
                 }
                 case DragKind.Rotate:
                 {
-                    var axis = WorldAxes[_dragAxis];
+                    var axis = _dragAxisVec;
                     if (!RayPlane(ray, axis, _dragStartPos, out var h)) return;
                     float angle = Vector3.SignedAngle(_dragStartVec, h - _dragStartPos, axis);
                     if (_snap) angle = Mathf.Round(angle / 15f) * 15f;
@@ -646,9 +648,9 @@ namespace GTWLevelEditor
                     if (t == null) return;
                     float factor = Mathf.Max(0.02f, t.Value / _dragStartT);
                     var s = _dragStartScale;
-                    float v = s[_dragAxis] * factor;
+                    float v = s[_dragScaleIndex] * factor;
                     if (_snap) v = Mathf.Max(0.25f, Mathf.Round(v * 4f) / 4f);
-                    s[_dragAxis] = v;
+                    s[_dragScaleIndex] = v;
                     d.scale = ClampScale(s);
                     break;
                 }
@@ -684,10 +686,9 @@ namespace GTWLevelEditor
                 case DragKind.PointAxis:
                 {
                     if (!PointGizmo) return;
-                    var t = ClosestOnAxis(ray, _dragStartPos, WorldAxes[_dragAxis]);
+                    var t = ClosestOnAxis(ray, _dragStartPos, _dragAxisVec);
                     if (t == null || Mathf.Abs(t.Value - _dragStartT) > 1000f) return;
-                    var pos = _dragStartPos + WorldAxes[_dragAxis] * (t.Value - _dragStartT);
-                    if (_snap) pos[_dragAxis] = Snap(pos[_dragAxis]);
+                    var pos = SnapMoveAlong(null, _dragStartPos, _dragAxisVec, t.Value - _dragStartT);
                     SetPointWorld(d, pos);
                     break;
                 }
@@ -696,10 +697,7 @@ namespace GTWLevelEditor
                     if (!PointGizmo || !RayPlane(ray, _dragPlaneNormal, _dragStartPos, out var h)) return;
                     var delta = h - _dragStartHit;
                     if (delta.magnitude > 3f * Vector3.Distance(cam.transform.position, _dragStartPos) + 10f) return;
-                    if (_dragPlaneNormal != Vector3.up) delta = HorizontalFromScreen(cam, delta);
-                    var pos = _dragStartPos + delta;
-                    pos.y = _dragStartPos.y;
-                    if (_snap) { pos.x = Snap(pos.x); pos.z = Snap(pos.z); }
+                    var pos = PlaneDragTarget(cam, delta, null);
                     SetPointWorld(d, pos);
                     break;
                 }
@@ -870,7 +868,7 @@ namespace GTWLevelEditor
                         var planeKind = point ? DragKind.PointPlane : DragKind.MovePlane;
                         for (int i = 0; i < 3; i++)
                         {
-                            var e = ToGui(cam, center + WorldAxes[i] * len, out var v);
+                            var e = ToGui(cam, center + GizmoAxis(i) * len, out var v);
                             if (!v) continue;
                             var col = Pick(i, axisKind);
                             Line(c, e, col, w);
@@ -902,7 +900,7 @@ namespace GTWLevelEditor
                         for (int i = 0; i < 3; i++)
                         {
                             var col = Pick(i, DragKind.Rotate);
-                            var ring = RingPoints(cam, center, WorldAxes[i], len);
+                            var ring = RingPoints(cam, center, GizmoAxis(i), len);
                             for (int k = 0; k < ring.Count - 1; k++)
                                 if (ring[k].visible && ring[k + 1].visible) Line(ring[k].p, ring[k + 1].p, col, w * 0.8f);
                         }
