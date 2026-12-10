@@ -212,6 +212,7 @@ namespace GTWLevelEditor
         private static LevelData PrefabData(PrefabEntry entry)
         {
             if (entry.Path.StartsWith(RampPathPrefix)) return RampPrefabData(entry);
+            if (entry.Path.StartsWith(KindPathPrefix)) return KindPictureData(entry);
             if (!entry.Path.StartsWith(PropPathPrefix)) return LevelJson.LevelFromJson(File.ReadAllText(entry.Path));
             string key = entry.Path.Substring(PropPathPrefix.Length);
             var record = GameArt.FindProp(key);

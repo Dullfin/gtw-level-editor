@@ -37,6 +37,8 @@ namespace GTWLevelEditor
         /// <summary>The game's green for a finished run.</summary>
         private static readonly Color FinishedGreen = new Color(0.49f, 0.729f, 0.337f);
 
+        public BepInEx.Configuration.ConfigEntry<bool> ShowRespawnCount;
+
         private DoinklerSpeedrunTimer _gameTimer;
         private CanvasGroup _gameTimerGroup;
         private float _gameTimerSearchAt;
@@ -64,7 +66,7 @@ namespace GTWLevelEditor
                 if (_gameTimerGroup == null) _gameTimerGroup = _gameTimer.gameObject.AddComponent<CanvasGroup>();
             }
 
-            bool show = !IsEditing && !DemoRunning && _objects.Count > 0;
+            bool show = !IsEditing && _objects.Count > 0;
             _gameTimerGroup.alpha = show ? 1f : 0f;
             if (!show) return;
 
@@ -90,13 +92,21 @@ namespace GTWLevelEditor
             // The personal best: in the split list's one row, or under the level name if the list is hidden.
             bool hasBest = _bestTime >= 0f;
             string bestText = hasBest ? GTWUtils.GetFormattedTimeOrDefaultString(_bestTime.ToString(), normal, greyOutZeros: false) : "--";
-            bool inRow = ShowBestInSplitRow(bestText, normal);
+            // The respawn count goes on the line below it: the split list's second row, or a second line under the level name.
+            bool respawns = ShowRespawnCount == null || ShowRespawnCount.Value;
+            bool inRow = ShowBestInSplitRow(bestText, normal, respawns, out bool respawnsInRow);
             var best = TimerChapterBest(_gameTimer);
             if (best != null)
             {
-                bool showBest = hasBest && !inRow;
+                bool respawnLine = respawns && !respawnsInRow;
+                bool showBest = (hasBest && !inRow) || respawnLine;
                 if (best.gameObject.activeSelf != showBest) best.gameObject.SetActive(showBest);
-                if (showBest) SetTimerText(best, bestText, normal);
+                if (showBest)
+                {
+                    string text = !inRow ? bestText : "";
+                    if (respawnLine) text += (text.Length > 0 ? "\n" : "") + $"Respawns  {_respawns}";
+                    SetTimerText(best, text, normal);
+                }
             }
 
             var progress = TimerProgress(_gameTimer);
@@ -161,8 +171,9 @@ namespace GTWLevelEditor
         /// when the panel has no split list on screen (the player's timer style hides it), so the best
         /// goes under the level name instead.
         /// </summary>
-        private bool ShowBestInSplitRow(string bestText, Color color)
+        private bool ShowBestInSplitRow(string bestText, Color color, bool respawns, out bool respawnsInRow)
         {
+            respawnsInRow = false;
             var section = TimerRowsSection(_gameTimer);
             var rows = TimerRows(_gameTimer);
             if (section == null || !section.gameObject.activeInHierarchy || rows == null || rows.Count == 0 || rows[0] == null) return false;
@@ -174,8 +185,21 @@ namespace GTWLevelEditor
             }
             if (Time.unscaledTime - _timerRowsSeenAt < 1f) return true;
 
-            for (int i = 1; i < rows.Count; i++)
+            // The second row, when there is one, counts respawns; the rest are hidden.
+            respawnsInRow = respawns && rows.Count > 1 && rows[1] != null;
+            for (int i = respawnsInRow ? 2 : 1; i < rows.Count; i++)
                 if (rows[i] != null && rows[i].gameObject.activeSelf) rows[i].gameObject.SetActive(false);
+            if (respawnsInRow)
+            {
+                var second = rows[1];
+                if (!second.gameObject.activeSelf) second.gameObject.SetActive(true);
+                SetTimerText(RowName(second), "Respawns", color);
+                second.SetTimer(_respawns.ToString());
+                second.SetColor(color);
+                second.HideDiffTimer();
+                second.HideTargetTimer();
+                second.HideIcon();
+            }
 
             var first = rows[0];
             if (!first.gameObject.activeSelf) first.gameObject.SetActive(true);

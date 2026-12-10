@@ -136,7 +136,7 @@ namespace GTWLevelEditor
         /// <summary>Where the carriage's centre ends up when it fires, for the editor's path preview.</summary>
         public Vector3 LaunchEnd => transform.position + LaunchDirection * Data.travel;
 
-        private bool Running => !_isGhost && LevelEditorController.Instance != null && (!LevelEditorController.Instance.IsEditing || LevelEditorController.Instance.DemoAnimate);
+        private bool Running => !_isGhost && LevelEditorController.Instance != null && !LevelEditorController.Instance.IsEditing;
 
         private void FixedUpdateLauncher()
         {

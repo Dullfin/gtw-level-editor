@@ -16,9 +16,9 @@ namespace GTWLevelEditor
         private bool _cameraConfined;
         private Texture2D _dockBackground, _dockEdge;
 
-        /// <summary>True while the docked layout is in use: editing a ready custom level, outside the demo.</summary>
+        /// <summary>True while the docked layout is in use: editing a ready custom level.</summary>
         private bool Docked => DockedLayout != null && DockedLayout.Value && IsEditing && CustomSession.Active && _sessionReady
-                               && !DemoRunning && GameBridge.Player != null;
+                               && GameBridge.Player != null;
 
         /// <summary>The panel's width when docked: the remembered panel width, at most half the screen.</summary>
         private float DockMenuWidth => Mathf.Clamp(PanelSize != null ? PanelSize.Value.x : 440f, MinPanelWidth, Mathf.Max(MinPanelWidth, VW * 0.5f));

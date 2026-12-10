@@ -67,6 +67,10 @@ namespace GTWLevelEditor
                 "Snapping grid size in metres (0.25, 0.5, 1 or 2 from the panel's Controls tab).");
             editor.ObjectSnap = Config.Bind("Editor", "SnapToObjects", true,
                 "While snapping, lock pieces flush against nearby objects' faces and line them up with their edges and centres.");
+            editor.TopBarKinds = Config.Bind("Editor", "TopBarObjects", "Platform, Ramp, Wedge, JumpPad, Bumper, Launcher, Checkpoint",
+                "The objects shown in the top bar, in order (pin and unpin them in the panel's Place tab). Every object is in the Place tab and on its number key either way.");
+            editor.ShowRespawnCount = Config.Bind("Play", "ShowRespawnCount", true,
+                "Show how many times you've gone back to a checkpoint this run (the respawn key, kill zones, the kill height) below the personal best.");
             editor.ShowAllJumpArcs = Config.Bind("Editor", "ShowAllJumpArcs", false,
                 "While editing, draw the jump arc of every jump pad, Jump pad surface and cog, not only the selected one.");
             editor.GridSnap = Config.Bind("Editor", "GridSnap", false,
@@ -75,14 +79,6 @@ namespace GTWLevelEditor
                 "Size of the editor UI. 1 = sized for the screen height (the same proportion at 1080p and 4K); 1.25 = 25% bigger.");
             editor.LevelsDirectory = Path.Combine(Paths.BepInExRootPath, "LevelEditor", "Levels");
             editor.PrefabsDirectory = Path.Combine(Paths.BepInExRootPath, "LevelEditor", "Prefabs");
-
-            var debug = Config.Bind("Debug", "EnableDebugCommands", false,
-                @"Development aid: run commands written to BepInEx\LevelEditor\Debug\commands.txt (screenshots, scene dumps, starting levels).");
-            if (debug.Value)
-            {
-                var dbg = host.AddComponent<DebugCommands>();
-                dbg.Folder = Path.Combine(Paths.BepInExRootPath, "LevelEditor", "Debug");
-            }
 
             _harmony = new Harmony(Guid);
             _harmony.PatchAll(typeof(Plugin).Assembly);

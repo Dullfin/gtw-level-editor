@@ -49,12 +49,29 @@ namespace GTWLevelEditor
             ("PictureCollage_A", "Picture frames"), ("Building_01", "Building 1"), ("Building_02", "Building 2"), ("Building_03", "Building 3"),
         };
 
+        /// <summary>Every scene key the game's Addressables catalog can load, sorted.</summary>
+        private static List<string> CatalogScenes()
+        {
+            var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var locator in Addressables.ResourceLocators)
+                    foreach (var key in locator.Keys)
+                    {
+                        if (!(key is string name) || name.Length == 0 || name.Contains("/") || name.Length == 32) continue; // skip paths and GUIDs
+                        if (locator.Locate(name, typeof(SceneInstance), out var found) && found != null && found.Count > 0) keys.Add(name);
+                    }
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("Couldn't read the Addressables catalog: " + e.Message); }
+            return keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         private bool _artBuilding;
         private string _artStatus = "";
 
         private void StartGameArtCopy()
         {
-            if (_artBuilding || _probing || !CustomSession.Active) return;
+            if (_artBuilding || !CustomSession.Active) return;
             StartCoroutine(CopyGameArt());
         }
 

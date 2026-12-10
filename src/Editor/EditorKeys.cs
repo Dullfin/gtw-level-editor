@@ -23,6 +23,11 @@ namespace GTWLevelEditor
         Undo, Redo, Copy, Paste, Duplicate, SelectAll,
         // added later (saved by name, so new ones go at the end)
         FocusSelection, Group,
+        // playing
+        RespawnCheckpoint,
+        // choosing objects, in the order of LevelEditorController.Hotbar
+        PickPlatform, PickRamp, PickWedge, PickCylinder, PickSphere, PickJumpPad, PickBumper, PickLauncher,
+        PickWallLauncher, PickCogLauncher, PickCheckpoint, PickStart, PickFinish, PickKillZone, PickPendulum, PickSign,
     }
 
     /// <summary>
@@ -39,17 +44,23 @@ namespace GTWLevelEditor
             public KeyCode[] Defaults;
             public ConfigEntry<string> Entry;
             public KeyCode Primary = KeyCode.None, Secondary = KeyCode.None;
+            /// <summary>Object keys: Shift is part of the key (Shift+1 is not 1), so each slot says whether it needs Shift.</summary>
+            public bool ExactShift;
+            public bool[] DefaultShift = { false, false };
+            public bool PrimaryShift, SecondaryShift;
         }
 
         public const string Anywhere = "Anywhere", Flying = "Flying", Placing = "Placing (fly mode)",
-            Ramp = "Drawing a ramp", Mouse = "Mouse mode", WithCtrl = "With Ctrl held";
+            Ramp = "Drawing a ramp", Mouse = "Mouse mode", WithCtrl = "With Ctrl held",
+            Playing = "Playing", Objects = "Choosing objects";
 
         /// <summary>Groups whose keys work at the same time, so a key must not do two things in them.</summary>
         public static readonly string[][] ActiveTogether =
         {
-            new[] { Anywhere, Flying, Placing, WithCtrl },
-            new[] { Anywhere, Flying, Ramp, WithCtrl },
-            new[] { Anywhere, Mouse, WithCtrl },
+            new[] { Anywhere, Flying, Placing, WithCtrl, Objects },
+            new[] { Anywhere, Flying, Ramp, WithCtrl, Objects },
+            new[] { Anywhere, Mouse, WithCtrl, Objects },
+            new[] { Playing },
         };
 
         public static readonly List<Info> All = new List<Info>();
@@ -106,6 +117,18 @@ namespace GTWLevelEditor
             Add(EditorAction.Duplicate, WithCtrl, "Duplicate", KeyCode.D);
             Add(EditorAction.SelectAll, WithCtrl, "Select everything (mouse mode)", KeyCode.A);
             Add(EditorAction.Group, WithCtrl, "Group the selection (Ctrl+Shift: ungroup)", KeyCode.G);
+
+            Add(EditorAction.RespawnCheckpoint, Playing, "Back to the last checkpoint", KeyCode.T);
+
+            var digits = new[] { KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4, KeyCode.Alpha5, KeyCode.Alpha6, KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.Alpha9, KeyCode.Alpha0 };
+            string[] names = { "Platform", "Ramp", "Wedge", "Cylinder", "Sphere", "Jump pad", "Bumper", "Launcher", "Wall launcher", "Cog launcher", "Checkpoint", "Start", "Finish", "Kill zone", "Pendulum", "Sign" };
+            for (int i = 0; i < names.Length; i++)
+            {
+                Add(EditorAction.PickPlatform + i, Objects, names[i], i < 10 ? digits[i] : digits[i - 10]);
+                var info = All[All.Count - 1];
+                info.ExactShift = true;
+                info.DefaultShift = new[] { i >= 10, false };
+            }
         }
 
         /// <summary>Binds every action to the config; missing or unreadable entries use the defaults.</summary>
@@ -113,8 +136,8 @@ namespace GTWLevelEditor
         {
             foreach (var info in All)
             {
-                info.Entry = config.Bind("Keys", info.Action.ToString(), Format(info.Defaults),
-                    $"{info.Group}: {info.Label}. One or two Unity key names separated by a comma; empty for none. Change it in the editor panel's Controls tab.");
+                info.Entry = config.Bind("Keys", info.Action.ToString(), Format(info.Defaults, info.DefaultShift),
+                    $"{info.Group}: {info.Label}. One or two Unity key names separated by a comma{(info.ExactShift ? ", each optionally with \"Shift+\" in front" : "")}; empty for none. Change it in the editor panel's Controls tab.");
                 Parse(info);
             }
         }
@@ -122,39 +145,51 @@ namespace GTWLevelEditor
         private static void Parse(Info info)
         {
             info.Primary = info.Secondary = KeyCode.None;
+            info.PrimaryShift = info.SecondaryShift = false;
             var parts = (info.Entry?.Value ?? "").Split(',');
             int n = 0;
             foreach (var raw in parts)
             {
                 var s = raw.Trim();
+                bool shift = false;
+                if (s.StartsWith("Shift+", StringComparison.OrdinalIgnoreCase)) { shift = info.ExactShift; s = s.Substring(6).Trim(); }
                 if (s.Length == 0 || !Enum.TryParse(s, true, out KeyCode k) || k == KeyCode.None) continue;
-                if (n == 0) info.Primary = k; else if (n == 1) info.Secondary = k;
+                if (n == 0) { info.Primary = k; info.PrimaryShift = shift; }
+                else if (n == 1) { info.Secondary = k; info.SecondaryShift = shift; }
                 n++;
             }
         }
 
-        private static string Format(KeyCode[] keys)
+        private static string Format(KeyCode[] keys, bool[] shifts = null)
         {
             var list = new List<string>();
-            foreach (var k in keys) if (k != KeyCode.None) list.Add(k.ToString());
+            for (int i = 0; i < keys.Length; i++)
+                if (keys[i] != KeyCode.None) list.Add((shifts != null && i < shifts.Length && shifts[i] ? "Shift+" : "") + keys[i]);
             return string.Join(", ", list);
         }
 
         public static Info Get(EditorAction a) => ByAction[a];
 
-        public static void Set(EditorAction a, int slot, KeyCode key)
+        public static void Set(EditorAction a, int slot, KeyCode key, bool shift = false)
         {
             var info = Get(a);
-            if (slot == 0) info.Primary = key; else info.Secondary = key;
-            if (info.Primary == KeyCode.None && info.Secondary != KeyCode.None) { info.Primary = info.Secondary; info.Secondary = KeyCode.None; }
-            if (info.Entry != null) info.Entry.Value = Format(new[] { info.Primary, info.Secondary });
+            shift = shift && info.ExactShift && key != KeyCode.None;
+            if (slot == 0) { info.Primary = key; info.PrimaryShift = shift; } else { info.Secondary = key; info.SecondaryShift = shift; }
+            if (info.Primary == KeyCode.None && info.Secondary != KeyCode.None)
+            {
+                info.Primary = info.Secondary; info.PrimaryShift = info.SecondaryShift;
+                info.Secondary = KeyCode.None; info.SecondaryShift = false;
+            }
+            if (info.Entry != null) info.Entry.Value = Format(new[] { info.Primary, info.Secondary }, new[] { info.PrimaryShift, info.SecondaryShift });
         }
+
+        private static bool ShiftHeld => Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 
         public static void ResetAll()
         {
             foreach (var info in All)
             {
-                if (info.Entry != null) info.Entry.Value = Format(info.Defaults);
+                if (info.Entry != null) info.Entry.Value = Format(info.Defaults, info.DefaultShift);
                 Parse(info);
             }
         }
@@ -162,6 +197,12 @@ namespace GTWLevelEditor
         public static bool Down(EditorAction a)
         {
             var i = Get(a);
+            if (i.ExactShift)
+            {
+                bool shift = ShiftHeld;
+                return (i.Primary != KeyCode.None && Input.GetKeyDown(i.Primary) && shift == i.PrimaryShift)
+                    || (i.Secondary != KeyCode.None && Input.GetKeyDown(i.Secondary) && shift == i.SecondaryShift);
+            }
             return (i.Primary != KeyCode.None && Input.GetKeyDown(i.Primary)) || (i.Secondary != KeyCode.None && Input.GetKeyDown(i.Secondary));
         }
 
@@ -176,7 +217,15 @@ namespace GTWLevelEditor
         {
             var i = Get(a);
             if (i.Primary == KeyCode.None) return "unbound";
-            return i.Secondary == KeyCode.None ? KeyName(i.Primary) : KeyName(i.Primary) + " / " + KeyName(i.Secondary);
+            return i.Secondary == KeyCode.None ? SlotName(i, 0) : SlotName(i, 0) + " / " + SlotName(i, 1);
+        }
+
+        /// <summary>One slot's key, with "Shift+" in front when the object key needs Shift.</summary>
+        public static string SlotName(Info i, int slot)
+        {
+            var k = slot == 0 ? i.Primary : i.Secondary;
+            bool shift = slot == 0 ? i.PrimaryShift : i.SecondaryShift;
+            return (shift && k != KeyCode.None ? "Shift+" : "") + KeyName(k);
         }
 
         /// <summary>Short, readable key names.</summary>
@@ -225,8 +274,18 @@ namespace GTWLevelEditor
 
         private static bool Shares(Info a, Info b)
         {
-            foreach (var x in new[] { a.Primary, a.Secondary })
-                if (x != KeyCode.None && (x == b.Primary || x == b.Secondary)) return true;
+            var ak = new[] { a.Primary, a.Secondary };
+            var ash = new[] { a.PrimaryShift, a.SecondaryShift };
+            var bk = new[] { b.Primary, b.Secondary };
+            var bsh = new[] { b.PrimaryShift, b.SecondaryShift };
+            for (int x = 0; x < 2; x++)
+                for (int y = 0; y < 2; y++)
+                {
+                    if (ak[x] == KeyCode.None || ak[x] != bk[y]) continue;
+                    // Two object keys only clash when they agree on Shift too.
+                    if (a.ExactShift && b.ExactShift && ash[x] != bsh[y]) continue;
+                    return true;
+                }
             return false;
         }
 

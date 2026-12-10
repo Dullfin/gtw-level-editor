@@ -37,6 +37,8 @@ You need Get To Work with [BepInEx 5](https://github.com/BepInEx/BepInEx) instal
 3. You start in the editor, flying. Place objects at the crosshair.
 4. Press **F8** to play: you spawn on the Start pad and the timer starts. Press **F8** again to go back to editing.
    - **Shift+F8** plays from where you are instead: from your character while flying, or from the camera in mouse mode, facing the way you look. A selected checkpoint's panel has **Play from this checkpoint**. These are practice runs: the time isn't kept as a best, and the game's Restart takes you back to the Start pad for a real run.
+   - **T** while playing takes you back to the last checkpoint you reached (the Start pad before any), with the timer still running. Change the key in the Controls tab.
+   - The timer panel counts **respawns** on the line below the personal best: each time you go back to a checkpoint this run (the respawn key, a kill zone or the kill height). A restart sets it back to 0, and the finish message says how many there were. Turn it off in the Controls tab.
 5. Leave from the pause menu by quitting to the title screen.
 
 In play mode, the game's own timer panel shows the level's name, the run time and a single **Personal Best** row underneath (in place of the game's File 1–6 rows). The time turns green when you reach the Finish. The game's Restart key starts a new run: back to the Start pad with the timer at zero. Personal bests are kept per level name in `BepInEx\LevelEditor\PersonalBests.json`. The panel follows the game's own timer settings; if you've switched the timer off there, a plain timer shows at the top of the screen instead.
@@ -45,7 +47,9 @@ The editor has two modes:
 - **Flying** (the default) is for building: fly around and place things at the crosshair.
 - **Mouse mode** (**Tab**) shows the cursor and the side panel. Use it for fine-tuning: select objects, drag their handles and edit exact values. Hold right mouse and use WASD to fly the camera around. When you leave mouse mode, you carry on flying from where the camera ended up.
 
-The bar at the top of the screen shows what each number key places. In mouse mode you can click it.
+The bar at the top of the screen shows a few common objects (Platform, Ramp, Wedge, Jump pad, Bumper, Launcher, Checkpoint) and **All objects**, which opens the panel's **Place** tab. The Place tab shows every object as a picture, grouped into Shapes, Gameplay and Markers, with its key; click one to pick it. Under **Top bar** in that tab you choose which objects are pinned to the bar. The number keys pick any object, pinned or not, and you can change them in the Controls tab under **Choosing objects** (hold Shift while pressing the new key to make it a Shift key).
+
+**Placing in mouse mode:** pick an object from the top bar, the Place tab or its key, and it follows the mouse. Left-click places it and keeps the next one ready; Q/E turn it, R/F tilt it, T resets the turn, [ and ] change launch speed. Right-click without dragging, or click the lit object again, to stop placing (right-drag still looks around). Ramps are drawn point by point, as in fly mode: click to add points, the wheel sets the next point's height (Shift: width, Ctrl: distance), Q/E bank, Backspace or Ctrl+Z removes the last point, and Enter or clicking the last point again finishes. While drawing a ramp the wheel shapes it instead of moving the camera. Right-click drops a half-drawn ramp; a second right-click stops. Switching to fly mode keeps a half-drawn ramp so you can carry on there.
 
 ## Controls
 
@@ -249,7 +253,6 @@ Files saved by versions before 0.4 contain no objects (an old bug lost them on s
 | `Editor/SnapToObjects` | true | While snapping, lock pieces against nearby objects' faces, edges and centres |
 | `Editor/ShowAllJumpArcs` | false | Draw the jump arc of every jump pad, Jump pad surface and cog while editing, not only the selected one. Also in the Controls tab |
 | `Editor/HidePlayerInEditor` | false | Hide your character while editing (also H in game, or the panel checkbox) |
-| `Debug/EnableDebugCommands` | false | Development aid; see below |
 
 ## Building
 
@@ -273,32 +276,7 @@ Close the game before building, or the copy fails because the DLL is in use.
 | `src/Objects/` | Placed objects in the world: shapes, ramps, launchers, moving pieces, hollow tubes and the holes they cut |
 | `src/Editor/` | The editor itself: placing, handles, ramp drawing, motion, the panel, theme and the scripted demo |
 | `src/Title/` | The title screen button and the Level Editor menu's import, export and delete |
-| `src/Debug/` | Debug commands and test aids (auto-forward, auto-grab), only active when enabled in the config |
 | `Levels/` | Example levels |
-
-## Debug commands
-
-With `EnableDebugCommands` on, the game runs lines written to `BepInEx\LevelEditor\Debug\commands.txt` and writes results and screenshots to the same folder. These are for development and testing.
-
-<details>
-<summary>Command list</summary>
-
-| Command | What it does |
-|---|---|
-| `new <world>`, `edit <name>`, `play <name>`, `load <name>`, `save <name>` | Start or load levels |
-| `toggle`, `panel`, `titlemenu`, `title`, `quit` | Switch modes, open menus, leave |
-| `place <kind> x y z`, `ramp <profile> x y z ...` | Place objects |
-| `select <index\|last>`, `info`, `json`, `set <field> <value>`, `surface <type>`, `motion ...` | Inspect and change the selection |
-| `handles`, `gizmo move\|rotate\|scale`, `drag x1 y1 x2 y2 [frames]`, `undo`, `redo` | Fake mouse-mode edits |
-| `tp x y z`, `tpon <index> [above]`, `vel x y z`, `speed`, `gravity` | Move and inspect the player |
-| `look yaw pitch`, `campos x y z`, `screenshot <name>` | Camera and screenshots |
-| `autoforward on\|follow\|off` | Act as if forward is held: along the camera, or along the direction of travel |
-| `autograb on [angle] [dirX dirZ]\|off` | Hold grab on sticky launchers and let go of cogs at a set angle |
-| `track <seconds> <file>` | Log a run and stop on finish, death, ragdoll or getting stuck |
-| `demo`, `waitdemo` | Play the scripted demo that builds Demo Course |
-| `wait <s>`, `waitfor title\|loaded\|player`, `status`, `dump`, `explore`, `find`, `tree`, `colliders`, `fonts` | Scripting and scene inspection |
-
-</details>
 
 ## Limitations
 

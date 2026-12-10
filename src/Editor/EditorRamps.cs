@@ -22,10 +22,15 @@ namespace GTWLevelEditor
 
         private const float JoinDistance = 1.5f;
 
-        private void RampDrawUpdate(bool fast)
+        private void RampDrawUpdate(bool fast) => RampDrawUpdate(fast, CenterRay(), mouse: false);
+
+        /// <summary>
+        /// Draws a ramp along <paramref name="ray"/>: the crosshair in fly mode, or the mouse in mouse mode
+        /// (<paramref name="mouse"/>: clicks over the panel don't count, and the right button is left to the camera).
+        /// </summary>
+        private void RampDrawUpdate(bool fast, Ray ray, bool mouse)
         {
-            // ---- the next point, under the crosshair ----
-            var ray = CenterRay();
+            // ---- the next point, under the crosshair or the mouse ----
             // A surface closer than the chosen distance still catches the point; otherwise it floats at that distance.
             float reach = _draftReach > 0f ? _draftReach : MaxReach;
             bool onSurface = RaycastSurface(ray, reach, out var hit);
@@ -66,7 +71,7 @@ namespace GTWLevelEditor
             if (EditorKeys.Down(EditorAction.ResetRampPoint)) { _draftHeight = 0f; _draftBank = 0f; _draftReach = 0f; }
 
             // ---- add / remove / finish ----
-            if (Input.GetMouseButtonDown(0))
+            if (mouse ? _mouseDown && !MouseOverWindow() : Input.GetMouseButtonDown(0))
             {
                 if (_draft.Count >= 2 && Vector3.Distance(_draftCursor, _draft[_draft.Count - 1].position) < 0.6f)
                 {
@@ -94,7 +99,7 @@ namespace GTWLevelEditor
                 FinishRamp();
                 return;
             }
-            if (Input.GetMouseButtonDown(1))
+            if (!mouse && Input.GetMouseButtonDown(1))
             {
                 var aimed = AimedObject();
                 if (aimed != null && _draft.Count == 0) { PickUp(aimed); return; }
@@ -148,7 +153,7 @@ namespace GTWLevelEditor
             Select(obj);
             _draft.Clear();
             _draftHeight = 0f;
-            Toast($"Ramp placed. {CursorModeKey.Value} to drag its points", 3f);
+            Toast(_cursorMode ? "Ramp placed. Click to start another; right-click to stop and drag its points" : $"Ramp placed. {CursorModeKey.Value} to drag its points", 3f);
         }
 
         /// <summary>The closest free ramp end near <paramref name="p"/>, to start a new ramp from.</summary>

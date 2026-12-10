@@ -10,25 +10,20 @@ namespace GTWLevelEditor
     /// </summary>
     public partial class LevelEditorController
     {
-        // ---------------- mouse input (DebugCommands can drive it for scripted tests) ----------------
+        // ---------------- mouse input ----------------
 
-        internal Vector2? DebugMouse;
-        internal string DebugLastClick;
-        internal bool DebugMouseHeld;
-        private bool _debugMouseWasHeld;
         private bool _mouseDown, _mouseHeld, _mouseUp;
 
         /// <summary>Mouse position in screen pixels, origin bottom-left like Input.mousePosition.</summary>
-        private Vector2 MousePos => DebugMouse ?? (Vector2)Input.mousePosition;
+        private Vector2 MousePos => Input.mousePosition;
         /// <summary>The same position with the origin top-left, as IMGUI draws.</summary>
         private Vector2 MouseGui => new Vector2(MousePos.x, Screen.height - MousePos.y);
 
         private void ReadMouse()
         {
-            _mouseDown = Input.GetMouseButtonDown(0) || (DebugMouseHeld && !_debugMouseWasHeld);
-            _mouseUp = Input.GetMouseButtonUp(0) || (!DebugMouseHeld && _debugMouseWasHeld);
-            _mouseHeld = Input.GetMouseButton(0) || DebugMouseHeld;
-            _debugMouseWasHeld = DebugMouseHeld;
+            _mouseDown = Input.GetMouseButtonDown(0);
+            _mouseUp = Input.GetMouseButtonUp(0);
+            _mouseHeld = Input.GetMouseButton(0);
         }
 
         private static bool Ctrl => Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
@@ -271,7 +266,12 @@ namespace GTWLevelEditor
                 if (!typing) FlyMouseModeCamera(cam);
             }
             float wheel = Input.mouseScrollDelta.y;
-            if (wheel != 0f && !MouseOverWindow()) cam.transform.position += cam.transform.forward * wheel * (Shift ? 4f : 1.5f);
+            if (wheel != 0f && !MouseOverWindow() && !(_mousePlacing && _rampTool)) cam.transform.position += cam.transform.forward * wheel * (Shift ? 4f : 1.5f);
+
+            if (!typing && !flying && !Ctrl)
+                for (int i = 0; i < Hotbar.Length; i++)
+                    if (EditorKeys.Down(PickAction(i))) StartMousePlacing(Hotbar[i]);
+            if (_mousePlacing) { MousePlacingUpdate(cam, typing, flying); return; }
 
             if (_selected == null) _drag = DragKind.None;
             if (UpdateWorldPress(cam, mouse)) return;
@@ -283,7 +283,6 @@ namespace GTWLevelEditor
             }
 
             UpdateHover(cam, mouse);
-            if (_mouseDown) DebugLastClick = $"click at {mouse} (screen {Screen.width}x{Screen.height}) hover={_hoverKind}/{_hoverAxis} overWindow={MouseOverWindow()}";
             if (!_mouseDown || MouseOverWindow()) return;
             GUIUtility.keyboardControl = 0; // clicking the world leaves any text field
 
@@ -829,7 +828,7 @@ namespace GTWLevelEditor
             DrawJumpZones(cam, ui);
             DrawSnapGuides(cam, ui);
 
-            if (!_cursorMode && _rampTool)
+            if (_rampTool && (!_cursorMode || _mousePlacing))
             {
                 // Where the next ramp point goes.
                 var ground = ToGui(cam, _draftGround, out var gv);
@@ -1076,34 +1075,63 @@ namespace GTWLevelEditor
         }
 
         /// <summary>The object bar along the bottom: what each number key places. Clickable in mouse mode.</summary>
+        /// <summary>The top bar's groups. Every object kind on the number keys is in exactly one.</summary>
+        private static readonly (string Name, ObjectKind[] Kinds)[] HotbarCategories =
+        {
+            ("Shapes", new[] { ObjectKind.Platform, ObjectKind.Ramp, ObjectKind.Wedge, ObjectKind.Cylinder, ObjectKind.Sphere, ObjectKind.Sign }),
+            ("Gameplay", new[] { ObjectKind.JumpPad, ObjectKind.Bumper, ObjectKind.Launcher, ObjectKind.WallLauncher, ObjectKind.CogLauncher, ObjectKind.Pendulum }),
+            ("Markers", new[] { ObjectKind.Checkpoint, ObjectKind.Start, ObjectKind.Finish, ObjectKind.KillZone }),
+        };
+
+        private bool IsCurrentKind(ObjectKind k) => _kind == k && (k != ObjectKind.Ramp || _rampTool);
+
+        private static string HotbarKeyName(ObjectKind k)
+        {
+            int i = System.Array.IndexOf(Hotbar, k);
+            if (i < 0) return "";
+            string name = EditorKeys.Name(PickAction(i));
+            return name == "unbound" ? "" : name;
+        }
+
+        /// <summary>
+        /// The top bar: the objects pinned in the Place tab, the one you're placing if it isn't pinned, and
+        /// "All objects", which opens the Place tab. The number keys pick any object, pinned or not.
+        /// </summary>
         private void DrawHotbar()
         {
+            var kinds = new List<ObjectKind>(PinnedKinds);
+            bool currentPinned = kinds.Any(IsCurrentKind);
+            if (!currentPinned && System.Array.IndexOf(Hotbar, _kind) >= 0) kinds.Add(_kind);
+            int count = kinds.Count + 1; // + All objects
             const float bh = 54f, gap = 6f;
             float bw = 106f;
             if (Docked)
             {
-                // Centred in the toolbar, shrinking the buttons to fit beside the panel.
                 var bar = DockToolbarRect;
-                bw = Mathf.Min(bw, (bar.width - ToolbarPad * 2f - (Hotbar.Length - 1) * gap) / Hotbar.Length);
-                float width = Hotbar.Length * bw + (Hotbar.Length - 1) * gap;
+                bw = Mathf.Min(bw, (bar.width - ToolbarPad * 2f - (count - 1) * gap) / count);
+                float width = count * bw + (count - 1) * gap;
                 _hotbarRect = new Rect(bar.x + (bar.width - width) / 2f, (ToolbarHeight - bh) / 2f, width, bh);
             }
             else
             {
-                float total = Hotbar.Length * bw + (Hotbar.Length - 1) * gap;
+                float total = count * bw + (count - 1) * gap;
                 // Top centre: the help window and the game's own prompts use the bottom of the screen.
                 _hotbarRect = new Rect((VW - total) / 2f, 12f, total, bh);
             }
             if (_hotbarStyle == null) _hotbarStyle = Theme.Chip;
-            for (int i = 0; i < Hotbar.Length; i++)
+            for (int i = 0; i < kinds.Count; i++)
             {
+                var k = kinds[i];
                 var r = new Rect(_hotbarRect.x + i * (bw + gap), _hotbarRect.y, bw, bh);
-                bool current = _kind == Hotbar[i] && (Hotbar[i] != ObjectKind.Ramp || _rampTool);
-                string key = current ? HotbarKeyNames[i] : $"<color={Theme.MutedHex}>{HotbarKeyNames[i]}</color>";
-                string label = $"<size=11>{key}</size>\n{KindName(Hotbar[i])}";
-                bool clicked = GUI.Toggle(r, current, label, _hotbarStyle);
-                if (clicked && !current && _cursorMode) SetKind(Hotbar[i]);
+                bool current = IsCurrentKind(k);
+                string key = current ? HotbarKeyName(k) : $"<color={Theme.MutedHex}>{HotbarKeyName(k)}</color>";
+                bool clicked = GUI.Toggle(r, current, $"<size=11>{key}</size>\n{KindName(k)}", _hotbarStyle);
+                if (clicked != current && _cursorMode) { if (current && _mousePlacing) StopMousePlacing(); else StartMousePlacing(k); }
             }
+            var all = new Rect(_hotbarRect.x + kinds.Count * (bw + gap), _hotbarRect.y, bw, bh);
+            bool placeOpen = _panelTab == PanelTab.Place;
+            if (GUI.Toggle(all, placeOpen, $"<size=11><color={Theme.MutedHex}>Place tab</color></size>\nAll objects", _hotbarStyle) != placeOpen && _cursorMode)
+                SetPanelTab(placeOpen ? PanelTab.Object : PanelTab.Place);
         }
 
         private static Texture2D SolidTexture(Color c)
@@ -1126,98 +1154,5 @@ namespace GTWLevelEditor
                 default: return k.ToString();
             }
         }
-
-        // ---------------- hooks for DebugCommands ----------------
-
-        public string DebugHandles()
-        {
-            var cam = Camera.main;
-            if (cam == null || _selected == null) return "nothing selected";
-            string F(Vector2 g) => $"{g.x / Screen.width:0.000} {g.y / Screen.height:0.000}";
-            var center = _selected.transform.position;
-            float len = GizmoLength(cam, center);
-            var sb = new System.Text.StringBuilder();
-            sb.Append($"selected {_selected.Kind} gizmo={_gizmo} center {F(ToGui(cam, center, out _))}");
-            for (int i = 0; i < 3; i++) sb.Append($" | axis{i} {F(ToGui(cam, center + GizmoAxis(i) * len, out _))}");
-            sb.Append($" | plane {F(ToGui(cam, PlaneHandlePos(center, len), out _))}");
-            if (_selected.IsRamp)
-                for (int i = 0; i < _selected.Data.points.Count; i++)
-                    sb.Append($" | point{i} {F(ToGui(cam, _selected.transform.TransformPoint(_selected.Data.points[i].position), out _))}");
-            return sb.ToString();
-        }
-
-        public void DebugSetGizmo(string mode)
-        {
-            _gizmo = mode == "rotate" ? GizmoMode.Rotate : mode == "scale" ? GizmoMode.Scale : GizmoMode.Move;
-        }
-
-        public string DebugSelect(string which)
-        {
-            if (_objects.Count == 0) return "no objects";
-            int i = which == "last" ? _objects.Count - 1 : int.TryParse(which, out var n) ? n : -1;
-            if (i < 0 || i >= _objects.Count) return "bad index";
-            Select(_objects[i]);
-            return $"selected {i} {_objects[i].Kind} at {_objects[i].Data.position}";
-        }
-
-        public string DebugJson() => _selected == null ? "none" : LevelJson.ObjectToJson(_selected.Data);
-
-        public string DebugSave(string name)
-        {
-            _level.name = name;
-            SaveLevel();
-            return "saved " + name;
-        }
-
-        public string DebugLoad(string name)
-        {
-            LoadLevel(name);
-            return $"loaded {name}: {_objects.Count} objects, ramps with points: " +
-                   string.Join(",", _objects.Where(o => o.IsRamp).Select(o => o.Data.points.Count.ToString()));
-        }
-
-        public string DebugSurface(string surface)
-        {
-            if (_selected == null) return "nothing selected";
-            if (!System.Enum.TryParse(surface, true, out SurfaceType s)) return "unknown surface";
-            _selected.Data.Surface = s;
-            _selected.Refresh();
-            return "surface = " + s;
-        }
-
-        /// <summary>Sets a number field (force, travel, spin, ...) of the selected object.</summary>
-        public string DebugSetField(string field, float value)
-        {
-            if (_selected == null) return "nothing selected";
-            var f = typeof(LevelObjectData).GetField(field);
-            if (f == null || f.FieldType != typeof(float)) return "no float field " + field;
-            f.SetValue(_selected.Data, value);
-            _selected.Refresh();
-            return $"{field} = {value}";
-        }
-
-        public void DebugUndo(bool redo) { if (redo) Redo(); else Undo(); }
-
-        public string DebugRamp(string profile, List<Vector3> worldPoints)
-        {
-            if (!DebugSessionReady) return "no session";
-            if (worldPoints.Count < 2) return "need 2+ points";
-            var pts = worldPoints.Select(p => new RampPoint { position = p, width = 4f }).ToList();
-            var data = DraftData(pts);
-            if (System.Enum.TryParse(profile, true, out RampProfile prof)) data.Profile = prof;
-            PushUndo();
-            var o = LevelObject.Create(data, _root);
-            o.SetEditorVisible(IsEditing);
-            _objects.Add(o);
-            Select(o);
-            var b = o.GetBounds();
-            return $"ramp {data.Profile} with {pts.Count} points, bounds {b.center} size {b.size}";
-        }
-
-        public string DebugSelectedInfo() =>
-            _selected == null ? "selected: none" :
-            $"selected {_selected.Kind} live {_selected.transform.position} liveRot {_selected.transform.eulerAngles} pos {_selected.Data.position} rot {_selected.Data.rotation} scale {_selected.Data.scale}" +
-            (_selected.IsRamp ? " points " + string.Join(" ", _selected.Data.points.Select(p => p.position.ToString())) : "") +
-            $" undo={_undo.Count} redo={_redo.Count} objects={_objects.Count}";
     }
 }

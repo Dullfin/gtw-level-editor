@@ -58,6 +58,7 @@ namespace GTWLevelEditor
         private float _killCooldown;
         private string _message;
         private float _messageUntil;
+        private static GUIStyle _toastStyle;
 
         // ---- GUI state ----
         private Rect _window = new Rect(20, 120, 420, 640);
@@ -86,17 +87,8 @@ namespace GTWLevelEditor
             ObjectKind.Checkpoint, ObjectKind.Start, ObjectKind.Finish, ObjectKind.KillZone, ObjectKind.Pendulum, ObjectKind.Sign,
         };
 
-        /// <summary>Keys 1-0 pick the first ten; Shift+1 to Shift+6 the rest.</summary>
-        private static readonly KeyCode[] HotbarKeys =
-        {
-            KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4, KeyCode.Alpha5, KeyCode.Alpha6,
-            KeyCode.Alpha7, KeyCode.Alpha8, KeyCode.Alpha9, KeyCode.Alpha0,
-            KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4, KeyCode.Alpha5, KeyCode.Alpha6,
-        };
-
-        private static bool HotbarNeedsShift(int i) => i >= 10;
-
-        private static readonly string[] HotbarKeyNames = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "Shift 1", "Shift 2", "Shift 3", "Shift 4", "Shift 5", "Shift 6" };
+        /// <summary>Object i's key binding (Controls tab, "Choosing objects"); by default 1-0, then Shift+1 to Shift+6.</summary>
+        private static EditorAction PickAction(int i) => EditorAction.PickPlatform + i;
 
         private static readonly Color[] Palette =
         {
@@ -169,13 +161,6 @@ namespace GTWLevelEditor
             if (!_sessionReady)
             {
                 TrySetUpSession(player);
-                return;
-            }
-
-            if (DemoRunning)
-            {
-                // The demo drives the camera and builds the level; keep the player parked.
-                player.PlayerTransform.position = _demoPlayerPos;
                 return;
             }
 
@@ -333,9 +318,9 @@ namespace GTWLevelEditor
             }
 
             // ---- object choice ----
-            for (int i = 0; i < HotbarKeys.Length; i++)
+            for (int i = 0; i < Hotbar.Length; i++)
             {
-                if (Input.GetKeyDown(HotbarKeys[i]) && !Ctrl && Shift == HotbarNeedsShift(i)) SetKind(Hotbar[i]);
+                if (!Ctrl && EditorKeys.Down(PickAction(i))) SetKind(Hotbar[i]);
             }
 
             if (EditorKeys.Down(EditorAction.Snap) && !Ctrl) SetSnap(!_snap);
@@ -431,7 +416,10 @@ namespace GTWLevelEditor
         private Ray CenterRay() => Camera.main.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
 
         /// <summary>Puts the ghost where the crosshair points: resting on the surface it hits, or floating in front.</summary>
-        private void PositionGhost()
+        private void PositionGhost() => PositionGhost(CenterRay(), _ghostReach > 0f ? _ghostReach : 80f, _ghostReach > 0f ? _ghostReach : _ghostDistance);
+
+        /// <summary>Puts the ghost where <paramref name="ray"/> meets a surface within <paramref name="reach"/>, or <paramref name="floatAt"/> along it.</summary>
+        private void PositionGhost(Ray ray, float reach, float floatAt)
         {
             _ghostClock.Restart();
             var ghost = _ghost;
@@ -439,11 +427,10 @@ namespace GTWLevelEditor
             ghost.Data.position = Vector3.zero;
             ghost.Refresh();
 
-            var ray = CenterRay();
             Vector3 pos;
             int along = -1; // the axis the ghost rests along on a surface (its height on a floor)
             // A surface closer than the chosen distance still catches it; otherwise it floats at that distance.
-            if (RaycastSurface(ray, _ghostReach > 0f ? _ghostReach : 80f, out var hit))
+            if (RaycastSurface(ray, reach, out var hit))
             {
                 // Push the object out along the surface normal by its half-size in that direction.
                 var b = ghost.GetBounds();
@@ -454,7 +441,7 @@ namespace GTWLevelEditor
             }
             else
             {
-                pos = ray.GetPoint(_ghostReach > 0f ? _ghostReach : _ghostDistance);
+                pos = ray.GetPoint(floatAt);
             }
             // Resting on a surface keeps that height (or depth against a wall): only the other axes snap.
             pos = SnapPosition(ghost, BoundsAt(ghost, pos), pos, along != 0, along != 1, along != 2);
@@ -576,7 +563,7 @@ namespace GTWLevelEditor
             if (obj != _selected)
             {
                 _selectedPoint = -1;
-                if (obj != null && _panelTab != PanelTab.Pieces) SetPanelTab(PanelTab.Object); // picking something shows its settings (the Pieces list shows it already)
+                if (obj != null && _panelTab != PanelTab.Pieces && !_mousePlacing) SetPanelTab(PanelTab.Object); // picking something shows its settings (the Pieces list shows it already)
             }
             _selected = obj;
             _group.Clear(); // a plain select picks just this one; SetSelection rebuilds a group after
@@ -592,6 +579,7 @@ namespace GTWLevelEditor
             _drag = DragKind.None;
             _pressPending = _boxing = false;
             GameBridge.SetCameraBrainEnabled(!on);
+            StopMousePlacing(quiet: true);
             if (_ghost != null) _ghost.gameObject.SetActive(!on);
             if (on)
             {
@@ -657,6 +645,7 @@ namespace GTWLevelEditor
         private void ResetTimer()
         {
             _runTime = 0f;
+            _respawns = 0;
             _runFinished = false;
             _timerRunning = _objects.Count > 0;
             _motionStart = Time.fixedTime; // moving pieces start from their placed pose on every (re)start
@@ -673,9 +662,31 @@ namespace GTWLevelEditor
             if (_timerRunning) _runTime += Time.deltaTime;
             if (_killCooldown > 0f) _killCooldown -= Time.unscaledDeltaTime;
             if (_level.useKillHeight && p.PlayerPosition.y < _level.killHeight) KillPlayer();
+            if (GUIUtility.keyboardControl == 0 && EditorKeys.Down(EditorAction.RespawnCheckpoint)) RespawnAtCheckpoint();
         }
 
-        /// <summary>Times the player was killed (kill zone or kill height), for scripted test runs.</summary>
+        /// <summary>The respawn key in play mode: back to the last checkpoint reached (the Start pad before any), the timer keeps running.</summary>
+        private void RespawnAtCheckpoint()
+        {
+            if (_killCooldown > 0f) return;
+            _killCooldown = 0.5f;
+            var p = GameBridge.Player;
+            CountRespawn();
+            if (p?.CheckpointManager != null) p.CheckpointManager.Respawn(showBlackOut: true);
+        }
+
+        /// <summary>Checkpoint respawns this run (the respawn key, kill zones, the kill height); a restart sets it back to 0.</summary>
+        private int _respawns;
+        public int Respawns => _respawns;
+
+        private void CountRespawn()
+        {
+            if (_timerRunning) _respawns++;
+        }
+
+        private string RespawnsText => _respawns == 1 ? "1 respawn" : $"{_respawns} respawns";
+
+        /// <summary>Times the player was killed (kill zone or kill height).</summary>
         public int Kills { get; private set; }
         public Vector3 LastKillPosition { get; private set; }
 
@@ -685,6 +696,7 @@ namespace GTWLevelEditor
             _killCooldown = 1f;
             var p = GameBridge.Player;
             Kills++;
+            CountRespawn();
             LastKillPosition = p != null ? p.PlayerPosition : Vector3.zero;
             if (p?.CheckpointManager != null) p.CheckpointManager.Respawn(showBlackOut: true);
         }
@@ -695,7 +707,7 @@ namespace GTWLevelEditor
             Toast("Checkpoint");
         }
 
-        /// <summary>The time of the last finished run (for scripted test runs).</summary>
+        /// <summary>The time of the last finished run.</summary>
         public float LastFinishTime { get; private set; } = -1f;
         public float RunTime => _runTime;
 
@@ -707,7 +719,7 @@ namespace GTWLevelEditor
             if (_practiceRun)
             {
                 LastFinishTime = _runTime;
-                Toast($"Practice run: {FormatTime(_runTime)} from where you started (not a best time).", 6f);
+                Toast($"Practice run: {FormatTime(_runTime)} from where you started, {RespawnsText} (not a best time).", 6f);
                 return;
             }
             bool best = _bestTime < 0f || _runTime < _bestTime;
@@ -717,7 +729,7 @@ namespace GTWLevelEditor
                 PersonalBests.Set(_level.name, _runTime);
             }
             LastFinishTime = _runTime;
-            Toast($"Finished in {FormatTime(_runTime)}" + (best ? "  (best!)" : $"  (best {FormatTime(_bestTime)})"), 6f);
+            Toast($"Finished in {FormatTime(_runTime)}, {RespawnsText}" + (best ? "  (best!)" : $"  (best {FormatTime(_bestTime)})"), 6f);
         }
 
         /// <summary>Called by the Harmony patch when the game restarts from the starting checkpoint.</summary>
@@ -863,7 +875,7 @@ namespace GTWLevelEditor
 
         private void DrawGui()
         {
-            if (IsEditing && CustomSession.Active && _sessionReady && Event.current.type == EventType.Repaint && (!DemoRunning || _demoOverlays))
+            if (IsEditing && CustomSession.Active && _sessionReady && Event.current.type == EventType.Repaint)
             {
                 GUI.matrix = Matrix4x4.identity;
                 DrawOverlays();
@@ -881,12 +893,6 @@ namespace GTWLevelEditor
             if (!CustomSession.Active || !_sessionReady || GameBridge.Player == null)
             {
                 DrawTitleMenu();
-                return;
-            }
-
-            if (DemoRunning)
-            {
-                DrawDemoGui();
                 return;
             }
 
@@ -928,11 +934,19 @@ namespace GTWLevelEditor
 
             if (_message != null && Time.unscaledTime < _messageUntil)
             {
-                var size = Theme.Caption.CalcSize(new GUIContent(_message));
+                // Long messages wrap onto more lines instead of running off the game view's edges.
+                if (_toastStyle == null) _toastStyle = new GUIStyle(Theme.Caption) { wordWrap = true };
+                var content = new GUIContent(_message);
                 var view = GameViewRect;
-                var r = new Rect(view.center.x - size.x / 2f - 28f, view.y + view.height * 0.2f, size.x + 56f, 60f);
+                float oneLine = Theme.Caption.CalcSize(content).x;
+                float maxW = Mathf.Max(120f, view.width - 40f - 56f);
+                bool wraps = oneLine > maxW;
+                float textW = wraps ? maxW : oneLine;
+                float textH = wraps ? Mathf.Max(60f, _toastStyle.CalcHeight(content, textW) + 24f) : 60f;
+                var r = new Rect(view.center.x - textW / 2f - 28f, view.y + view.height * 0.2f, textW + 56f, textH);
                 GUI.Box(r, GUIContent.none, Theme.Pill);
-                GUI.Label(r, _message, Theme.Caption);
+                if (wraps) GUI.Label(new Rect(r.x + 28f, r.y, textW, r.height), _message, _toastStyle);
+                else GUI.Label(r, _message, Theme.Caption);
             }
         }
 
@@ -978,7 +992,7 @@ namespace GTWLevelEditor
                   + (_ghostReach > 0f ? $"  <color={Theme.MutedHex}>{_ghostReach:0} m away</color>" : "");
             string text = $"{what}{gap}<color={Theme.MutedHex}>Snap {(_snap ? "on" : "off")}</color>{gap}{K(CursorModeKey.Value.ToString())} mouse mode{gap}{K(ToggleEditorKey.Value.ToString())} play{gap}{K("Shift+" + ToggleEditorKey.Value.MainKey)} play from here";
             if (!HelpCompact.Value)
-                text += "\n" + (_cursorMode ? MouseModeControls(gap) : _rampTool ? RampControls(gap) : PlacingControls(gap));
+                text += "\n" + (_cursorMode && !(_mousePlacing && _rampTool) ? MouseModeControls(gap) : _rampTool ? RampControls(gap) : PlacingControls(gap));
             GUI.Label(new Rect(18, 44, _helpRect.width - 170, _helpRect.height - 50), text, _hudStyle);
             if (GUI.Button(new Rect(_helpRect.width - 136, 10, 80, 30), HelpCompact.Value ? "More" : "Less", Theme.GhostButton))
                 HelpCompact.Value = !HelpCompact.Value;
@@ -1086,64 +1100,6 @@ namespace GTWLevelEditor
             }
         }
 
-        // ---------------- hooks for DebugCommands ----------------
-
-        public bool DebugSessionReady => CustomSession.Active && _sessionReady;
-
-        public string DebugStatus() =>
-            $"material={GameBridge.MaterialInfo} triggerLayer={GameBridge.TriggerLayer}({LayerMask.LayerToName(GameBridge.TriggerLayer)}) groundLayer={GameBridge.GroundLayer} uiScale={UiScaleFactor:0.00} " +
-            $"session={CustomSession.Active} ready={_sessionReady} editing={IsEditing} panel={_cursorMode} onTitle={_onTitle} " +
-            $"objects={_objects.Count} env={CustomSession.Environment} player={(GameBridge.Player != null ? GameBridge.Player.PlayerPosition.ToString() : "none")}";
-
-        public string DebugExplore(int env, int level)
-        {
-            if (!_onTitle) return "not on the title screen";
-            CustomSession.Explore = true;
-            CustomSession.LevelIndex = level;
-            var err = CustomSession.Begin(LevelData.CreateNew(env), true);
-            if (err != null) CustomSession.End();
-            return err;
-        }
-
-        public string DebugBegin(string file, int env, bool edit)
-        {
-            if (!_onTitle) return "not on the title screen";
-            _environmentNames = CustomSession.EnvironmentNames();
-            if (file == null) Begin(LevelData.CreateNew(env), edit);
-            else BeginFromFile(file, edit);
-            return _titleError;
-        }
-
-        public void DebugToggleEditor()
-        {
-            if (!DebugSessionReady) return;
-            if (IsEditing) ExitEditor(); else EnterEditor();
-        }
-
-        public void DebugToggleTitleMenu()
-        {
-            _titleMenuOpen = !_titleMenuOpen;
-            RefreshLevelList();
-            _environmentNames = CustomSession.EnvironmentNames();
-        }
-
-        public void DebugTogglePanel()
-        {
-            if (IsEditing) SetCursorMode(!_cursorMode);
-        }
-
-        public string DebugPlace(string kind, Vector3 position)
-        {
-            if (!DebugSessionReady) return "no session";
-            if (!Enum.TryParse(kind, true, out ObjectKind k)) return "unknown kind";
-            var d = LevelObjectData.CreateDefault(k);
-            d.position = position;
-            var o = LevelObject.Create(d, _root);
-            o.SetEditorVisible(IsEditing);
-            _objects.Add(o);
-            return "placed " + k;
-        }
-
         // ---------------- in-level panel ----------------
 
         private void DrawWindow(int id)
@@ -1161,6 +1117,7 @@ namespace GTWLevelEditor
                 case PanelTab.Level: DrawLevelTab(); break;
                 case PanelTab.Prefabs: DrawPrefabsTab(); break;
                 case PanelTab.Controls: DrawControlsTab(); break;
+                case PanelTab.Place: DrawPlaceTab(); break;
                 case PanelTab.Pieces: DrawPiecesTab(); break;
             }
             EndPanelScroll();

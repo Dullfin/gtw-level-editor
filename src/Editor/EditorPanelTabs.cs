@@ -11,8 +11,10 @@ namespace GTWLevelEditor
     {
         public ConfigEntry<bool> ShowHelpWindow;
 
-        private enum PanelTab { Object, Level, Prefabs, Controls, Pieces }
-        private static readonly string[] PanelTabNames = { "Object", "Level", "Prefabs", "Controls", "Pieces" };
+        private enum PanelTab { Object, Level, Prefabs, Controls, Pieces, Place }
+        /// <summary>The tabs in the order they're shown (the enum's order is only for saving).</summary>
+        private static readonly PanelTab[] TabOrder = { PanelTab.Object, PanelTab.Place, PanelTab.Pieces, PanelTab.Prefabs, PanelTab.Level, PanelTab.Controls };
+        private static readonly string[] PanelTabNames = System.Array.ConvertAll(TabOrder, t => t.ToString());
         private PanelTab _panelTab = PanelTab.Object;
         private GUIStyle _tabStyle;
 
@@ -33,8 +35,9 @@ namespace GTWLevelEditor
             foreach (var n in PanelTabNames) widest = Mathf.Max(widest, _tabStyle.CalcSize(new GUIContent(n)).x + _tabStyle.margin.horizontal);
             int columns = Mathf.Clamp(Mathf.FloorToInt(room / Mathf.Max(1f, widest)), 1, PanelTabNames.Length);
             columns = Mathf.CeilToInt(PanelTabNames.Length / (float)Mathf.CeilToInt(PanelTabNames.Length / (float)columns)); // even rows
-            int tab = GUILayout.SelectionGrid((int)_panelTab, PanelTabNames, columns, _tabStyle, GUILayout.Width(room));
-            if (tab != (int)_panelTab) SetPanelTab((PanelTab)tab);
+            int shown = System.Array.IndexOf(TabOrder, _panelTab);
+            int tab = GUILayout.SelectionGrid(shown, PanelTabNames, columns, _tabStyle, GUILayout.Width(room));
+            if (tab != shown && tab >= 0) SetPanelTab(TabOrder[tab]);
             GUILayout.Space(6);
         }
 
@@ -65,6 +68,11 @@ namespace GTWLevelEditor
             bool hide = GUILayout.Toggle(HidePlayerInEditor.Value, "Hide my character while editing (H)");
             if (hide != HidePlayerInEditor.Value) HidePlayerInEditor.Value = hide;
             DrawJumpArcSetting();
+            if (ShowRespawnCount != null)
+            {
+                bool respawns = GUILayout.Toggle(ShowRespawnCount.Value, "Count respawns while playing (shown below the best time)");
+                if (respawns != ShowRespawnCount.Value) ShowRespawnCount.Value = respawns;
+            }
             if (ShowTiming != null)
             {
                 bool timing = GUILayout.Toggle(ShowTiming.Value, "Show editor timing (frame rate and the editor's share of each frame)");
@@ -80,7 +88,6 @@ namespace GTWLevelEditor
 
             DrawHandleSpaceSettings();
             DrawKeyBindings();
-            DrawProbeSection();
         }
 
         // ---------------- key bindings ----------------
@@ -132,11 +139,14 @@ namespace GTWLevelEditor
             if (!_rebinding) return false;
             if (!IsEditing || !_cursorMode) { _rebinding = false; return false; }
             if (Input.GetKeyDown(KeyCode.Escape)) { _rebinding = false; return true; }
+            bool objectKey = _rebindShortcut == null && EditorKeys.Get(_rebindAction).ExactShift;
             foreach (var k in CaptureKeys)
             {
                 if (!Input.GetKeyDown(k)) continue;
+                // Object keys take Shift as part of the key: wait for the key pressed with it.
+                if (objectKey && (k == KeyCode.LeftShift || k == KeyCode.RightShift)) continue;
                 if (_rebindShortcut != null) _rebindShortcut.Value = new KeyboardShortcut(k);
-                else EditorKeys.Set(_rebindAction, _rebindSlot, k);
+                else EditorKeys.Set(_rebindAction, _rebindSlot, k, Shift);
                 _rebinding = false;
                 break;
             }
@@ -148,7 +158,7 @@ namespace GTWLevelEditor
         private void DrawKeyBindings()
         {
             Theme.Section("Keys");
-            GUILayout.Label("Click a key to change it, then press the new key (Esc cancels). × clears a second key. Ctrl shortcuts keep Ctrl; the number keys always choose objects.", Theme.Hint);
+            GUILayout.Label("Click a key to change it, then press the new key (Esc cancels). × clears a second key. Ctrl shortcuts keep Ctrl. Object keys can include Shift: hold it while pressing the new key.", Theme.Hint);
 
             BeginCard();
             DrawShortcutRow("Play / edit", ToggleEditorKey);
@@ -181,7 +191,7 @@ namespace GTWLevelEditor
 
             Theme.Section("Mouse");
             GUILayout.Label(
-                $"{K("Left click")} place (fly mode) or select (mouse mode){"\n"}{K("Right click")} pick up the aimed object; in mouse mode, hold to look around{"\n"}" +
+                $"{K("Left click")} place (fly mode, or mouse mode after picking an object) or select (mouse mode){"\n"}{K("Right click")} pick up the aimed object; in mouse mode, hold to look around{"\n"}" +
                 $"{K("Wheel")} size or ramp height; with {K(EditorKeys.Name(EditorAction.Fast))}: height or ramp width; with {K("Ctrl")}: pull closer / push away",
                 RichLabel());
         }
@@ -216,7 +226,7 @@ namespace GTWLevelEditor
             {
                 var key = slot == 0 ? info.Primary : info.Secondary;
                 bool waiting = IsRebinding(info.Action, slot);
-                string text = waiting ? "Press a key…" : key == KeyCode.None ? (slot == 0 ? "None" : "+") : EditorKeys.KeyName(key);
+                string text = waiting ? "Press a key…" : key == KeyCode.None ? (slot == 0 ? "None" : "+") : EditorKeys.SlotName(info, slot);
                 if (GUILayout.Button(text, waiting ? Theme.AccentButton : slot == 1 && key == KeyCode.None ? Theme.GhostButton : GUI.skin.button, GUILayout.Width(slot == 0 ? 110 : 96)))
                 {
                     if (waiting) _rebinding = false; else StartRebind(info.Action, slot);

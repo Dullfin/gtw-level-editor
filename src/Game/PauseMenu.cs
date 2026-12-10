@@ -28,7 +28,7 @@ namespace GTWLevelEditor
             AccessTools.FieldRefAccess<UISimpleGameMenuState, SimpleGameMenuStateMachine>("_mainMenu");
 
         /// <summary>The Esc menu's custom buttons apply only inside a built custom level.</summary>
-        private bool PauseMenuIsOurs => CustomSession.Active && _sessionReady && !DemoRunning;
+        private bool PauseMenuIsOurs => CustomSession.Active && _sessionReady;
 
         private void OpenPausePicker(GTWGameMenuState menu)
         {
