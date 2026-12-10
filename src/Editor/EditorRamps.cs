@@ -254,6 +254,7 @@ namespace GTWLevelEditor
         private void ChoosePoint(int index)
         {
             _selectedPoint = index;
+            if (index >= 0) _foldOpen["Shape"] = true; // the point's fields live in the Shape section
             foreach (var key in _fieldText.Keys.Where(k => k.StartsWith("pt")).ToList()) _fieldText.Remove(key);
         }
 
