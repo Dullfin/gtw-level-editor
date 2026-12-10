@@ -209,6 +209,8 @@ While editing, paths are drawn in blue. In play mode, standing on a moving piece
 
 The editor can use the game's own art, read from the game's files on your PC. Nothing from the game is included in the mod or shared with levels, so each player reads it once from their own copy. Everything read is kept in `Get To Work\BepInEx\LevelEditor\GameArt\`.
 
+When you open a level that uses game art this PC hasn't copied yet (props, game ramps, copied surfaces or the game's models), the editor offers to copy it: in the panel while editing, or at the top of the screen while playing (press Esc for the buttons). Once it's done, those pieces switch from plain boxes to the real thing.
+
 - **Surfaces.** The texture picker lists the game's materials (wood ramp, concrete, bricks, steel, gold…). **Copy the game's art (one time)** adds the ones that only exist inside its levels: the Doinkler dev grid, yellow grid, marble, carpet, concrete walls and more. It loads each level hidden for a few seconds, about a minute in all.
 - **Game props.** The same copy adds the game's furniture (office chairs, sofas, tables, doors, traffic cones, buildings…) to the Prefabs tab's **Game props**. Click one to place it.
 - **Game ramps.** **Read the game's ramps and models** in the Prefabs tab reads the game's ramp kit straight from its level files in a few seconds: tri ramps, pipe jumps, quarter, half and full pipes, loops, berms and more. Pieces are grouped by family. A number on a tile means that piece comes in several shapes; click it to choose one. They're solid along their real shape, so you can ride inside pipes, and take surfaces, colours and textures like the editor's own shapes.

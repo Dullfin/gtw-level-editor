@@ -126,8 +126,12 @@ namespace GTWLevelEditor
             {
                 UpdatePrefabThumbnails();
                 SurfaceTextures.UpdateLoads(3.0);
-                UpdateRampKitRead();
                 UpdateAutosave();
+            }
+            if (CustomSession.Active && _sessionReady)
+            {
+                UpdateRampKitRead(); // also when a level's art prompt started it while playing
+                UpdateArtPrompt();
             }
             _onTitle = CustomSession.IsOnTitleScreen();
             if (_onTitle) EnsureTitleButton();
@@ -231,6 +235,7 @@ namespace GTWLevelEditor
             ApplyLevel(CustomSession.Level ?? LevelData.CreateNew(CustomSession.Environment));
             MarkSaved();
             CheckForAutosave();
+            CheckLevelArt();
             _bestTime = PersonalBests.Get(_level.name);
             if (CustomSession.StartInEditor)
             {
@@ -796,6 +801,7 @@ namespace GTWLevelEditor
                 ClearUndo();
                 MarkSaved();
                 CheckForAutosave();
+                CheckLevelArt();
                 _bestTime = PersonalBests.Get(_level.name);
                 string note = data.environment != CustomSession.Environment
                     ? $" (made in {CustomSession.WorldName(data.environment)}, opened in {CustomSession.WorldName(CustomSession.Environment)})" : "";
@@ -930,6 +936,7 @@ namespace GTWLevelEditor
                 Theme.ShadowLabel(new Rect(VW / 2f - 150, 20, 300, 44), FormatTime(_runTime), _bigStyle);
             }
 
+            if (!IsEditing && CustomSession.Active && _sessionReady) DrawArtPromptPlay();
             DrawPausePicker();
 
             if (_message != null && Time.unscaledTime < _messageUntil)
@@ -1111,6 +1118,7 @@ namespace GTWLevelEditor
             DrawPanelTabs();
             BeginPanelScroll();
             DrawSaveNotices();
+            DrawArtPromptPanel();
             switch (_panelTab)
             {
                 case PanelTab.Object: DrawObjectTab(); break;
