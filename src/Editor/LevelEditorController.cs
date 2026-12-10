@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using BepInEx.Configuration;
 using Isto.Core.Game;
+using Isto.GTW.LevelFeatures;
 using UnityEngine;
 
 namespace GTWLevelEditor
@@ -129,7 +130,13 @@ namespace GTWLevelEditor
             RunPendingFileAction();
             UpdatePlayerVisibility();
             if (CustomSession.Active && _sessionReady) UpdateTubeCuts();
-            if (CustomSession.Active && _sessionReady && IsEditing) UpdatePrefabThumbnails();
+            if (CustomSession.Active && _sessionReady && IsEditing)
+            {
+                UpdatePrefabThumbnails();
+                SurfaceTextures.UpdateLoads(3.0);
+                UpdateRampKitRead();
+                UpdateAutosave();
+            }
             _onTitle = CustomSession.IsOnTitleScreen();
             if (_onTitle) EnsureTitleButton();
             if (CustomSession.Active && !_sessionReady && _onTitle && Time.unscaledTime - _beginTime > 20f)
@@ -182,6 +189,8 @@ namespace GTWLevelEditor
             {
                 if (IsEditing) ExitEditor(); else EnterEditor();
             }
+            else if (IsEditing && Shift && Input.GetKeyDown(ToggleEditorKey.Value.MainKey) && GUIUtility.keyboardControl == 0)
+                PlayFromHere();
 
             if (IsEditing) EditorUpdate(player);
             else PlayUpdate(player);
@@ -206,6 +215,7 @@ namespace GTWLevelEditor
             // loading; only a player leaving a built custom level ends the session.
             if (_sessionReady)
             {
+                KeepUnsavedOnLeave();
                 ClearLevel();
                 CustomSession.End();
             }
@@ -229,10 +239,13 @@ namespace GTWLevelEditor
             if (_sessionSettleTime < 0.5f) return;
 
             _sessionReady = true;
+            SurfaceTextures.Rescan(); // this world's bundles are loaded now
             _ = GameBridge.TriggerLayer; // detect from the world's own triggers before they are switched off
             GameBridge.DisableWorldHazards();
             GameBridge.HideGameTimers();
             ApplyLevel(CustomSession.Level ?? LevelData.CreateNew(CustomSession.Environment));
+            MarkSaved();
+            CheckForAutosave();
             _bestTime = PersonalBests.Get(_level.name);
             if (CustomSession.StartInEditor)
             {
@@ -277,7 +290,7 @@ namespace GTWLevelEditor
             Toast("Editor on");
         }
 
-        private void ExitEditor()
+        private void ExitEditor(CheckpointData.LevelCheckpointData from = null, string fromWhat = null)
         {
             var p = GameBridge.Player;
             SetCursorMode(false);
@@ -287,7 +300,7 @@ namespace GTWLevelEditor
             p.restartStartingCheckpointAbilityAvailable = _savedRestartStart;
             p.noClipHighSpeedMode = _savedHighSpeed;
             foreach (var o in _objects) o.SetEditorVisible(false);
-            StartPlay();
+            StartPlay(from, fromWhat);
         }
 
         private void EditorUpdate(Isto.GTW.Player.PlayerController p)
@@ -598,13 +611,42 @@ namespace GTWLevelEditor
 
         private LevelObject StartObject => _objects.FirstOrDefault(o => o.Kind == ObjectKind.Start);
 
-        private void StartPlay()
+        /// <summary>Starts a run from the Start pad, or a practice run from <paramref name="from"/> (no best time is kept).</summary>
+        private void StartPlay(CheckpointData.LevelCheckpointData from = null, string fromWhat = null)
         {
             var p = GameBridge.Player;
             var start = StartObject;
-            if (start != null) GameBridge.RespawnAt(start.AsCheckpoint());
+            if (from != null) GameBridge.RespawnAt(from);
+            else if (start != null) GameBridge.RespawnAt(start.AsCheckpoint());
             else p.ChangeToMoveState();
             ResetTimer();
+            _practiceRun = from != null;
+            if (_practiceRun) Toast($"Practice run from {fromWhat ?? "here"}: no best time. Restart goes back to the Start pad.", 4f);
+        }
+
+        /// <summary>A run that didn't start on the Start pad ("play from here"): its finish time isn't a best.</summary>
+        private bool _practiceRun;
+        private CheckpointData.LevelCheckpointData _hereCheckpoint;
+
+        /// <summary>Shift + the play key: play from where you are (the camera, in mouse mode), facing the way you look.</summary>
+        private void PlayFromHere()
+        {
+            var p = GameBridge.Player;
+            var cam = Camera.main;
+            if (p == null) return;
+            var pos = _cursorMode && cam != null ? cam.transform.position : p.PlayerPosition;
+            var look = cam != null ? Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up) : Vector3.forward;
+            if (_hereCheckpoint == null) _hereCheckpoint = GameBridge.MakeCheckpoint("LE_PlayFromHere", pos, Vector3.forward);
+            _hereCheckpoint.position = pos;
+            _hereCheckpoint.forward = look.sqrMagnitude > 0.01f ? look.normalized : Vector3.forward;
+            ExitEditor(_hereCheckpoint, "here");
+        }
+
+        /// <summary>The panel's button on a checkpoint: a practice run from it.</summary>
+        private void PlayFromCheckpoint(LevelObject checkpoint)
+        {
+            if (!IsEditing || checkpoint == null) return;
+            ExitEditor(checkpoint.AsCheckpoint(), "this checkpoint");
         }
 
         private void ResetTimer()
@@ -657,6 +699,12 @@ namespace GTWLevelEditor
             if (!_timerRunning) return;
             _timerRunning = false;
             _runFinished = true;
+            if (_practiceRun)
+            {
+                LastFinishTime = _runTime;
+                Toast($"Practice run: {FormatTime(_runTime)} from where you started (not a best time).", 6f);
+                return;
+            }
             bool best = _bestTime < 0f || _runTime < _bestTime;
             if (best)
             {
@@ -672,6 +720,7 @@ namespace GTWLevelEditor
         {
             if (IsEditing) return false;
             ResetTimer(); // a restart starts a new run, with or without a Start pad
+            _practiceRun = false;
             var start = StartObject;
             if (start == null) return false;
             GameBridge.RespawnAt(start.AsCheckpoint());
@@ -712,7 +761,10 @@ namespace GTWLevelEditor
             _level.environment = CustomSession.Environment;
             var path = PathFor(_level.name);
             Directory.CreateDirectory(LevelsDirectory);
-            File.WriteAllText(path, LevelJson.LevelToJson(_level));
+            SafeFile.WriteAllText(path, LevelJson.LevelToJson(_level));
+            MarkSaved();
+            DeleteAutosave(_level.name);
+            _restoreName = null;
             RefreshLevelList();
             Toast("Saved " + Path.GetFileName(path));
             Plugin.Log.LogInfo("Saved level to " + path);
@@ -725,6 +777,8 @@ namespace GTWLevelEditor
                 var data = ReadLevel(name);
                 ApplyLevel(data);
                 ClearUndo();
+                MarkSaved();
+                CheckForAutosave();
                 _bestTime = PersonalBests.Get(_level.name);
                 string note = data.environment != CustomSession.Environment
                     ? $" (made in {CustomSession.WorldName(data.environment)}, opened in {CustomSession.WorldName(CustomSession.Environment)})" : "";
@@ -916,7 +970,7 @@ namespace GTWLevelEditor
                 ? $"Drawing a <b>ramp</b>  <color={Theme.MutedHex}>{_draft.Count} points · width {_draftWidth:0.#} m · height +{_draftHeight:0.#} m · bank {_draftBank:0}°" + (_draftReach > 0f ? $" · {_draftReach:0} m away" : "") + "</color>"
                 : $"Placing <b>{KindName(_kind)}</b>" + (_ghost != null && _ghost.Data.HasForce ? $"  <color={Theme.MutedHex}>{_ghost.Data.force:0} m/s</color>" : "")
                   + (_ghostReach > 0f ? $"  <color={Theme.MutedHex}>{_ghostReach:0} m away</color>" : "");
-            string text = $"{what}{gap}<color={Theme.MutedHex}>Snap {(_snap ? "on" : "off")}</color>{gap}{K(CursorModeKey.Value.ToString())} mouse mode{gap}{K(ToggleEditorKey.Value.ToString())} play";
+            string text = $"{what}{gap}<color={Theme.MutedHex}>Snap {(_snap ? "on" : "off")}</color>{gap}{K(CursorModeKey.Value.ToString())} mouse mode{gap}{K(ToggleEditorKey.Value.ToString())} play{gap}{K("Shift+" + ToggleEditorKey.Value.MainKey)} play from here";
             if (!HelpCompact.Value)
                 text += "\n" + (_cursorMode ? MouseModeControls(gap) : _rampTool ? RampControls(gap) : PlacingControls(gap));
             GUI.Label(new Rect(18, 44, _helpRect.width - 170, _helpRect.height - 50), text, _hudStyle);
@@ -1094,6 +1148,7 @@ namespace GTWLevelEditor
                 GUILayout.Label($"Press {CursorModeKey.Value} for mouse mode to use the panel.", Theme.Hint);
             DrawPanelTabs();
             BeginPanelScroll();
+            DrawSaveNotices();
             switch (_panelTab)
             {
                 case PanelTab.Object: DrawObjectTab(); break;
@@ -1102,6 +1157,7 @@ namespace GTWLevelEditor
                 case PanelTab.Controls: DrawControlsTab(); break;
             }
             EndPanelScroll();
+            RunLater();
             if (docked) return; // fixed in place: no resize grip or dragging
             DrawPanelGrip();
             GUI.DragWindow(new Rect(0, 0, _window.width - 56, 46));
@@ -1123,7 +1179,11 @@ namespace GTWLevelEditor
             bool input = pass != EventType.Layout && pass != EventType.Repaint;
             string before = input ? LevelJson.ObjectToJson(sel.Data) : null;
             DrawSelected(sel);
-            if (input && _objects.Contains(sel) && LevelJson.ObjectToJson(sel.Data) != before) NotePanelEdit(sel, before);
+            if (input && _objects.Contains(sel) && LevelJson.ObjectToJson(sel.Data) != before)
+            {
+                NotePanelEdit(sel, before);
+                sel.Refresh(); // only when a value changed: a refresh rebuilds meshes, outlines and models
+            }
             if (_objects.Contains(sel) && sel.Kind != ObjectKind.Start && GUILayout.Button("Save as prefab…", Theme.GhostButton)) StartSavePrefab();
         }
 
@@ -1156,27 +1216,32 @@ namespace GTWLevelEditor
                                     + $"Rotation {d.rotation.x:0.#}°, {d.rotation.y:0.#}°, {d.rotation.z:0.#}°\n"
                                     + char.ToUpperInvariant(size[0]) + size.Substring(1)
                                     + (d.IsSolidShape && d.Surface != SurfaceType.Normal ? $"\nSurface: {d.Surface}" : "")
-                                    + (d.HasMotion ? $"\nMotion: {d.Motion}" : "");
+                                    + (d.HasMotion ? $"\nMotion: {d.Motion}" : "")
+                                    + (!string.IsNullOrEmpty(d.texture) ? $"\nTexture: {SurfaceTextures.Get(d.texture)?.Name ?? d.texture}" : "");
                 }
             }
             Theme.Section(_flySummaryTitle);
-            GUILayout.BeginVertical(Theme.Card);
+            BeginCard();
             GUILayout.Label(_flySummaryText);
             GUILayout.Label($"Press {CursorModeKey.Value} for mouse mode to change its settings.", Theme.Hint);
-            GUILayout.EndVertical();
+            EndCard();
         }
 
         private void DrawLevelTab()
         {
-            Theme.Section($"Level  ·  {CustomSession.WorldName(CustomSession.Environment)}");
-            GUILayout.BeginVertical(Theme.Card);
+            Theme.Section($"Level  ·  {CustomSession.WorldName(CustomSession.Environment)}" + (Unsaved ? "  ·  unsaved •" : ""));
+            BeginCard();
+            string nameBefore = _level.name;
+            bool killBefore = _level.useKillHeight;
+            float killYBefore = _level.killHeight;
             GUILayout.BeginHorizontal();
             GUILayout.Label("Name", GUILayout.Width(70));
             _level.name = GUILayout.TextField(_level.name ?? "");
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Save", Theme.AccentButton)) SaveLevel();
-            if (GUILayout.Button("New (clear)", Theme.DangerButton)) { PushUndo(); ApplyLevel(LevelData.CreateNew(CustomSession.Environment)); MovePlayerToStart(); Toast("New level"); }
+            if (GUILayout.Button(Unsaved ? "Save •" : "Save", Theme.AccentButton)) SaveLevel();
+            if (GUILayout.Button("New (clear)", Theme.DangerButton))
+                UnlessUnsaved("A new level", () => { PushUndo(); ApplyLevel(LevelData.CreateNew(CustomSession.Environment)); MovePlayerToStart(); Toast("New level"); });
             GUILayout.EndHorizontal();
             GUILayout.Space(4);
             _level.useKillHeight = GUILayout.Toggle(_level.useKillHeight, "Respawn when falling below the kill height");
@@ -1189,7 +1254,8 @@ namespace GTWLevelEditor
                     _fieldText.Remove("killY");
                 }
             }
-            GUILayout.EndVertical();
+            if (_level.name != nameBefore || _level.useKillHeight != killBefore || !Mathf.Approximately(_level.killHeight, killYBefore)) MarkChanged();
+            EndCard();
             DrawSavedLevels();
         }
 
@@ -1201,7 +1267,7 @@ namespace GTWLevelEditor
             {
                 GUILayout.BeginHorizontal(Theme.Row);
                 GUILayout.Label(file, GUILayout.ExpandWidth(true));
-                if (GUILayout.Button("Load", GUILayout.Width(72))) LoadLevel(file);
+                if (GUILayout.Button("Load", GUILayout.Width(72))) { var f = file; UnlessUnsaved("Loading " + f, () => LoadLevel(f)); }
                 GUILayout.EndHorizontal();
             }
             GUILayout.Label(LevelsDirectory, Theme.Hint);
@@ -1212,7 +1278,9 @@ namespace GTWLevelEditor
             if (_fieldTextOwner != obj) { _fieldText.Clear(); _fieldTextOwner = obj; }
             var d = obj.Data;
             Theme.Section("Selected  ·  " + KindName(d.Kind));
-            GUILayout.BeginVertical(Theme.Card);
+            BeginCard();
+            if (d.Kind == ObjectKind.Prop) GUILayout.Label("Game prop: " + (GameArt.FindProp(d.prop)?.Name ?? d.prop + " (not in this PC's copy)"), Theme.Hint);
+            if (d.Kind == ObjectKind.GameRamp) GUILayout.Label("Game ramp: " + (GameArt.FindRamp(d.prop)?.Name ?? d.prop + " (not in this PC's copy)"), Theme.Hint);
             d.position = VectorField("Position", "pos", d.position, 0.5f);
             d.rotation = VectorField("Rotation", "rot", d.rotation, 15f);
             if (d.Kind == ObjectKind.Ramp) DrawRampFields(obj);
@@ -1254,6 +1322,7 @@ namespace GTWLevelEditor
                 DrawCogCameraFields(obj);
             }
             if (d.Kind == ObjectKind.Sign) DrawSignFields(d);
+            if (d.Kind == ObjectKind.Checkpoint && GUILayout.Button("Play from this checkpoint (practice run)")) Later(() => PlayFromCheckpoint(obj));
 
             if (d.IsSolidShape)
             {
@@ -1293,24 +1362,12 @@ namespace GTWLevelEditor
                 }
             }
 
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Colour", GUILayout.Width(70));
-            var old = GUI.backgroundColor;
-            foreach (var c in Palette)
-            {
-                GUI.backgroundColor = c;
-                if (GUILayout.Button(GUIContent.none, Theme.Swatch)) d.color = c;
-                if (SameColour(c, d.color))
-                {
-                    var r = GUILayoutUtility.GetLastRect();
-                    GUI.backgroundColor = Color.white;
-                    GUI.Box(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), GUIContent.none, Theme.SwatchRing);
-                }
-            }
-            GUI.backgroundColor = old;
-            GUILayout.FlexibleSpace();
-            GUILayout.EndHorizontal();
-            GUILayout.EndVertical();
+            if (obj.HasGameModel)
+                d.gameModel = GUILayout.Toggle(d.gameModel, "Use the game's model (looks only: it plays the same either way)");
+            var colour = SwatchRow("Colour", 70f, Palette, d.color, SameColour);
+            if (colour.HasValue) d.color = colour.Value;
+            if (obj.CanTexture) DrawTextureFields(new List<LevelObject> { obj }, false);
+            EndCard();
 
             if (d.CanMove) DrawMotionFields(d);
 
@@ -1318,8 +1375,6 @@ namespace GTWLevelEditor
             if (GUILayout.Button("Duplicate")) DuplicateSelected();
             if (GUILayout.Button("Delete", Theme.DangerButton)) DeleteObject(obj);
             GUILayout.EndHorizontal();
-
-            if (_selected != null) _selected.Refresh();
         }
 
         private static bool SameColour(Color a, Color b) =>
@@ -1453,23 +1508,8 @@ namespace GTWLevelEditor
             GUILayout.Space(2);
             GUILayout.Label("Text", Theme.Hint);
             d.text = GUILayout.TextArea(d.text ?? "", 500, GUILayout.MinHeight(60));
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Text colour", GUILayout.Width(110));
-            var old = GUI.backgroundColor;
-            foreach (var c in SignTextColours)
-            {
-                GUI.backgroundColor = c;
-                if (GUILayout.Button(GUIContent.none, Theme.Swatch)) d.textColor = c;
-                if (SameColour(c, d.textColor))
-                {
-                    var r = GUILayoutUtility.GetLastRect();
-                    GUI.backgroundColor = Color.white;
-                    GUI.Box(new Rect(r.x - 3, r.y - 3, r.width + 6, r.height + 6), GUIContent.none, Theme.SwatchRing);
-                }
-            }
-            GUI.backgroundColor = old;
-            GUILayout.FlexibleSpace();
-            GUILayout.EndHorizontal();
+            var textColour = SwatchRow("Text colour", 110f, SignTextColours, d.textColor, SameColour);
+            if (textColour.HasValue) d.textColor = textColour.Value;
             d.textSize = Mathf.Max(0.1f, PercentSlider("Text size", d.textSize));
             d.signBoard = GUILayout.Toggle(d.signBoard, "Show the board (off: the text floats, and you pass through it)");
             d.signBothSides = GUILayout.Toggle(d.signBothSides, "Text on the back too");

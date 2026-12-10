@@ -28,6 +28,10 @@ namespace GTWLevelEditor
         Pendulum,
         /// <summary>A board with text on it (or floating text), for directions and messages.</summary>
         Sign,
+        /// <summary>One of the game's furniture props, from the editor's copy of the game's art (see GameArt).</summary>
+        Prop,
+        /// <summary>A piece of the game's own ramp kit (TriRamp18, Pipe_Jump_45deg...), read from its level files (RampKit).</summary>
+        GameRamp,
     }
 
     /// <summary>How a piece moves in play mode.</summary>
@@ -109,6 +113,12 @@ namespace GTWLevelEditor
         public Vector3 rotation;
         public Vector3 scale = Vector3.one;
         public Color color = Color.white;
+        /// <summary>The game texture on the piece's surface, by name (empty for plain colour). The colour tints it.</summary>
+        public string texture = "";
+        /// <summary>Props and game ramps: which copied game piece (its key in GameArt's prop or ramp list).</summary>
+        public string prop = "";
+        /// <summary>How many metres one repeat of the texture covers.</summary>
+        public float textureSize = 2f;
         public string surface = nameof(SurfaceType.Normal);
         /// <summary>Launch speed in m/s for jump pads and bumpers.</summary>
         public float force;
@@ -122,6 +132,9 @@ namespace GTWLevelEditor
         public bool cogCamera;
         /// <summary>Where the riding camera sits, from the cog's centre, in the cog's own (rotated, unscaled) frame. It always looks at the centre.</summary>
         public Vector3 cogCameraOffset = new Vector3(0f, 4f, -8f);
+
+        /// <summary>Bumpers, jump pads, launchers, cogs and pendulums: draw the game's own model (read from its files) instead of the editor's shapes. Looks only.</summary>
+        public bool gameModel;
 
         // ---- signs only ----
         /// <summary>The sign's text; new lines are kept.</summary>
@@ -287,6 +300,12 @@ namespace GTWLevelEditor
                 case ObjectKind.Sign:
                     d.scale = new Vector3(4f, 2f, 0.2f); d.color = new Color(0.45f, 0.3f, 0.18f);
                     break;
+                case ObjectKind.Prop:
+                    d.scale = Vector3.one; d.color = Color.white; // the prop's real size and its own colours
+                    break;
+                case ObjectKind.GameRamp:
+                    d.scale = Vector3.one; d.color = Color.white;
+                    break;
                 case ObjectKind.CogLauncher:
                     d.scale = new Vector3(10f, 3f, 10f); d.color = new Color(0.85f, 0.62f, 0.25f);
                     d.rotation = new Vector3(0f, 0f, 90f); d.spin = 180f;
@@ -296,7 +315,7 @@ namespace GTWLevelEditor
         }
 
         /// <summary>Solid shapes that the player rolls on; only these use <see cref="surface"/>.</summary>
-        public bool IsSolidShape => Kind <= ObjectKind.Sphere || Kind == ObjectKind.Ramp;
+        public bool IsSolidShape => Kind <= ObjectKind.Sphere || Kind == ObjectKind.Ramp || Kind == ObjectKind.GameRamp;
         public bool HasForce => Kind == ObjectKind.JumpPad || Kind == ObjectKind.Bumper || Kind == ObjectKind.Launcher || Kind == ObjectKind.WallLauncher ||
                                 (IsSolidShape && Surface == SurfaceType.JumpPad);
         public bool IsHollow => Kind == ObjectKind.Cylinder && hollow;

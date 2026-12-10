@@ -16,11 +16,26 @@ namespace GTWLevelEditor
         public const string Version = "0.10.0";
 
         internal static ManualLogSource Log;
+
+        /// <summary>Loads AssetsTools.NET (MIT), embedded in this DLL, the first time it's needed.</summary>
+        private static System.Reflection.Assembly ResolveEmbedded(object sender, System.ResolveEventArgs args)
+        {
+            if (!args.Name.StartsWith("AssetsTools.NET")) return null;
+            using (var stream = typeof(Plugin).Assembly.GetManifestResourceStream("AssetsTools.NET.dll"))
+            {
+                if (stream == null) return null;
+                var bytes = new byte[stream.Length];
+                int read = 0;
+                while (read < bytes.Length) read += stream.Read(bytes, read, bytes.Length - read);
+                return System.Reflection.Assembly.Load(bytes);
+            }
+        }
         private Harmony _harmony;
 
         private void Awake()
         {
             Log = Logger;
+            System.AppDomain.CurrentDomain.AssemblyResolve += ResolveEmbedded;
 
             // The editor lives on its own object: some games destroy BepInEx's manager object.
             var host = new GameObject("GTWLevelEditor");

@@ -126,6 +126,7 @@ namespace GTWLevelEditor
         /// <summary>Records the level as it is now (or as given), before a change.</summary>
         private void PushUndo(Snapshot snapshot = null)
         {
+            MarkChanged();
             _undo.Add(snapshot ?? Capture());
             if (_undo.Count > 200) _undo.RemoveAt(0);
             _redo.Clear();
@@ -152,6 +153,7 @@ namespace GTWLevelEditor
                 if (i >= 0) snap.Objects[i] = LevelJson.ObjectFromJson(jsonBefore);
                 PushUndo(snap);
             }
+            MarkChanged(); // edits merged into the last undo step still count
             _panelEditObject = obj;
             _panelEditTime = Time.unscaledTime;
             if (obj.IsRamp) RememberRampStyle(obj.Data);
@@ -165,6 +167,7 @@ namespace GTWLevelEditor
                 return;
             }
             if (_undo.Count == 0) { Toast("Nothing to undo"); return; }
+            MarkChanged();
             _redo.Add(Capture());
             Restore(_undo[_undo.Count - 1]);
             _undo.RemoveAt(_undo.Count - 1);
@@ -174,6 +177,7 @@ namespace GTWLevelEditor
         private void Redo()
         {
             if (_redo.Count == 0) { Toast("Nothing to redo"); return; }
+            MarkChanged();
             _undo.Add(Capture());
             Restore(_redo[_redo.Count - 1]);
             _redo.RemoveAt(_redo.Count - 1);
@@ -1118,6 +1122,7 @@ namespace GTWLevelEditor
                 case ObjectKind.KillZone: return "Kill zone";
                 case ObjectKind.WallLauncher: return "Wall launcher";
                 case ObjectKind.CogLauncher: return "Cog launcher";
+                case ObjectKind.GameRamp: return "Game ramp";
                 default: return k.ToString();
             }
         }

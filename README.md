@@ -6,6 +6,7 @@ An in-game level editor for **Get To Work**, as a BepInEx 5 plugin. Build a cour
 - The game's launchers rebuilt for the editor: the slingshot, the wall slingshot and the giant cog.
 - Moving platforms, pieces rotating around a shared pivot, and swinging pendulums.
 - Slippery (ice) and Sticky surfaces.
+- The game's own materials (wood ramp, concrete, bricks, steel, gold and more) on platforms, wedges, cylinders, spheres, ramps and signs.
 - Start, checkpoints, finish with a timer and best time, kill zones and a kill height.
 - Move / rotate / scale handles, box selection of several pieces, undo and redo, copy and paste.
 - Prefabs: save a set of pieces once and place it in any level.
@@ -33,6 +34,7 @@ You need Get To Work with [BepInEx 5](https://github.com/BepInEx/BepInEx) instal
 2. Pick a world for the sky and lighting (Farm, Hotel, Stairwell, City Sky, Sky or Space), then click **New level**, or **Play** / **Edit** a saved level.
 3. You start in the editor, flying. Place objects at the crosshair.
 4. Press **F8** to play: you spawn on the Start pad and the timer starts. Press **F8** again to go back to editing.
+   - **Shift+F8** plays from where you are instead: from your character while flying, or from the camera in mouse mode, facing the way you look. A selected checkpoint's panel has **Play from this checkpoint**. These are practice runs: the time isn't kept as a best, and the game's Restart takes you back to the Start pad for a real run.
 5. Leave from the pause menu by quitting to the title screen.
 
 In play mode, the game's own timer panel shows the level's name, the run time and a single **Personal Best** row underneath (in place of the game's File 1–6 rows). The time turns green when you reach the Finish. The game's Restart key starts a new run: back to the Start pad with the timer at zero. Personal bests are kept per level name in `BepInEx\LevelEditor\PersonalBests.json`. The panel follows the game's own timer settings; if you've switched the timer off there, a plain timer shows at the top of the screen instead.
@@ -118,7 +120,9 @@ A selected ramp's panel has:
 **Prefabs:** to reuse a piece or a whole section in other levels, select it (drag a box around several pieces) and press **Save as prefab…** in the panel, or open the **Prefabs** tab. Name it and press **Save prefab**. The Prefabs tab shows your prefabs as a grid of pictures, drawn from each prefab when you open the tab. In any level or world, click a picture to place a copy on the surface in the middle of your view. The copy is selected, so you can drag or turn it into place, and Ctrl+Z removes it. **New folder** makes a folder in the one you have open. Click a folder to open it, and use the path above the grid to go back. New prefabs are saved into the open folder. Each tile's **...** button renames it, moves a prefab to another folder, or deletes it. Deleting moves the file or folder to the Recycle Bin. Prefabs are saved in `Get To Work\BepInEx\LevelEditor\Prefabs\`, one JSON file each, with folders as ordinary folders, so you can share them like levels. The Start isn't saved in prefabs, since a level has only one.
 
 The panel has four tabs:
-- **Object:** the selected object's position, rotation, size, colour, surface, launch speed and motion. Selecting an object switches to this tab.
+- **Object:** the selected object's position, rotation, size, colour, texture, surface, launch speed and motion. Selecting an object switches to this tab.
+
+**Textures.** Platforms, wedges, cylinders, spheres, ramps and signs can use the game's own materials. Pick one from the tiles under **Colour**, or press **None** for plain colour. The list: Wood ramp, Hardwood floor, Concrete floor, Rough concrete, Tiled concrete, White bricks, Office wall, Corrugated steel, Steel, Old steel, Painted metal, Gold, Ancient gold, Black plastic and Grey grid. Any of the game's grid textures the world has loaded, such as GridOrange512, follow them. Each comes with its surface detail (normal map) and how metallic and shiny it is, and loads from the game's files the first time it's used, so it works in every world. The texture keeps its size however you stretch the piece, so it lines up across pieces. Picking a material sets **Texture m**, how many metres one repeat covers, to that material's natural size; change it to suit. The colour tints the material: a new one starts on white, so it looks as it does in the game. With several pieces selected, the panel's **Surface texture** section puts a material on all of them at once.
 - **Level:** the level's name, Save, New, the kill height, and your saved levels to load.
 - **Prefabs:** save the selection as a prefab, and place, organise into folders, rename or delete your prefabs.
 - **Controls:** every control, plus display options: show or hide the Controls window, the docked layout, hiding your character, and an editor timing readout (frame rate and how much of each frame the editor takes).
@@ -160,9 +164,22 @@ Platforms, wedges, cylinders, spheres, ramps, jump pads, bumpers and pendulums c
 
 While editing, paths are drawn in blue. In play mode, standing on a moving piece carries you, and you keep its momentum when you leave.
 
+## The game's own art
+
+The editor can use the game's own art, read from the game's files on your PC. Nothing from the game is included in the mod or shared with levels, so each player reads it once from their own copy. Everything read is kept in `Get To Work\BepInEx\LevelEditor\GameArt\`.
+
+- **Surfaces.** The texture picker lists the game's materials (wood ramp, concrete, bricks, steel, gold…). **Copy the game's art (one time)** adds the ones that only exist inside its levels: the Doinkler dev grid, yellow grid, marble, carpet, concrete walls and more. It loads each level hidden for a few seconds, about a minute in all.
+- **Game props.** The same copy adds the game's furniture (office chairs, sofas, tables, doors, traffic cones, buildings…) to the Prefabs tab's **Game props**. Click one to place it.
+- **Game ramps.** **Read the game's ramps and models** in the Prefabs tab reads the game's ramp kit straight from its level files in a few seconds: tri ramps, pipe jumps, quarter, half and full pipes, loops, berms and more. Pieces are grouped by family. A number on a tile means that piece comes in several shapes; click it to choose one. They're solid along their real shape, so you can ride inside pipes, and take surfaces, colours and textures like the editor's own shapes.
+- **Real models.** The same read lets the bumper, jump pad, both launchers, the cog and the pendulum's bob wear the game's own models. They're off by default: tick **Use the game's model** in a piece's Object tab to switch it on. It only changes the look; the size, collision and adjustable values (launch speed, travel, spin, swing) stay the editor's.
+
+A level that uses this art shows it on any PC that has read it; elsewhere, props and ramps show as plain boxes and copied surfaces as plain colour, until that player reads it too.
+
 ## Saving and sharing levels
 
-Levels are saved as JSON in `Get To Work\BepInEx\LevelEditor\Levels\`, one file per level. The title screen's Level Editor menu manages them:
+Levels are saved as JSON in `Get To Work\BepInEx\LevelEditor\Levels\`, one file per level. Saving writes a new file before replacing the old one, so a crash can't leave a broken level, and the previous version is kept beside it as `<name>.json.bak`.
+
+**Unsaved changes.** The Level tab shows **unsaved •** after the world's name, and **Save •**, while the level has changes that aren't saved. Loading another level or starting a new one asks first (**Save, then continue**, **Discard changes** or **Cancel**). Unsaved changes are also autosaved every two minutes to `Levels\.autosave\`, and when you quit to the title screen or open another level from the Esc menu. The next time you open that level, the top of the panel offers to **Restore** them (Ctrl+Z goes back to the saved version) or **Discard** them. The title screen's Level Editor menu manages them:
 
 - **Export** (on a level's row) saves a copy of the level file wherever you choose, ready to send to someone.
 - **Import level…** picks a level file and adds it to your saved levels. If you already have a level with that name, the import gets " (2)" added to its name.

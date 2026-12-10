@@ -74,6 +74,12 @@ namespace GTWLevelEditor
             if (_pausePickerLoad == null || Time.timeScale <= 0f || !PauseMenuIsOurs) return;
             string file = _pausePickerLoad;
             _pausePickerLoad = null;
+            // Unsaved work isn't thrown away: it goes to the autosave, offered when this level is opened again.
+            if (Unsaved && !string.Equals(file, _level.name, System.StringComparison.OrdinalIgnoreCase))
+            {
+                WriteAutosave();
+                Toast($"Your unsaved changes to {_level.name} were kept; open it again to restore them.", 5f);
+            }
             if (_pausePickerLoadEdit && !IsEditing) EnterEditor();
             else if (!_pausePickerLoadEdit && IsEditing) ExitEditor();
             LoadLevel(file);
@@ -101,7 +107,14 @@ namespace GTWLevelEditor
             if (GUI.Button(new Rect(r.width - 48, 12, 32, 30), "×", Theme.Close)) { ClosePausePicker(); return; }
 
             GUILayout.BeginArea(new Rect(16, 52, r.width - 32, r.height - 68));
-            GUILayout.Label("Loading another level replaces the one you have open. Use Save level first to keep your changes.", Theme.Hint);
+            if (Unsaved)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label($"{_level.name} has unsaved changes. If you open another level they're kept as an autosave, offered when you open it again.", Theme.Hint);
+                if (GUILayout.Button("Save it now", Theme.AccentButton, GUILayout.Width(140))) SaveLevel();
+                GUILayout.EndHorizontal();
+            }
+            else GUILayout.Label("Loading another level replaces the one you have open.", Theme.Hint);
             GUILayout.Space(4);
             _pausePickerScroll = GUILayout.BeginScrollView(_pausePickerScroll, GUILayout.ExpandHeight(true));
             if (_levelFiles.Length == 0) GUILayout.Label("No saved levels yet.", Theme.Hint);

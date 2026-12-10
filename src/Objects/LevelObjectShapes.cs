@@ -26,7 +26,7 @@ namespace GTWLevelEditor
             {
                 if (_hollowSig == int.MinValue) return;
                 _hollowSig = int.MinValue;
-                mf.sharedMesh = _solidCylinderMesh;
+                SetShapeMesh(mf, _solidCylinderMesh);
                 shape.localScale = new Vector3(1f, 0.5f, 1f);
                 mc.sharedMesh = null;
                 mc.convex = true;
@@ -39,7 +39,8 @@ namespace GTWLevelEditor
             _hollowSig = sig;
             if (_hollowMesh == null) _hollowMesh = new Mesh { name = "LE_Tube" };
             BuildTube(_hollowMesh, Data.scale, Data.wallThickness);
-            mf.sharedMesh = _hollowMesh;
+            ShapeMeshRebuilt();
+            SetShapeMesh(mf, _hollowMesh);
             shape.localScale = Vector3.one;
             mc.sharedMesh = null;
             mc.convex = false; // a tube is concave: the inside must be solid to roll on
@@ -215,12 +216,12 @@ namespace GTWLevelEditor
             if (Data.Kind != ObjectKind.Platform || _solid == null) return;
             var shape = _solid.gameObject;
             var mf = shape.GetComponent<MeshFilter>();
-            if (_cubeMesh == null) _cubeMesh = mf.sharedMesh;
+            if (_cubeMesh == null) _cubeMesh = ShapeMesh(mf);
             bool enabled = _solid.enabled;
             if (holes.Count == 0)
             {
                 if (_solid is BoxCollider) return;
-                mf.sharedMesh = _cubeMesh;
+                SetShapeMesh(mf, _cubeMesh);
                 DestroyImmediate(_solid);
                 _solid = shape.AddComponent<BoxCollider>();
             }
@@ -228,7 +229,8 @@ namespace GTWLevelEditor
             {
                 if (_cutMesh == null) _cutMesh = new Mesh { name = "LE_PlatformCut" };
                 HoleyBox.Build(_cutMesh, holes);
-                mf.sharedMesh = _cutMesh;
+                ShapeMeshRebuilt();
+                SetShapeMesh(mf, _cutMesh);
                 if (!(_solid is MeshCollider))
                 {
                     DestroyImmediate(_solid);
@@ -241,6 +243,7 @@ namespace GTWLevelEditor
             _solid.enabled = enabled;
             shape.tag = "Untagged";
             ApplySurface(shape);
+            RefreshTexture(); // the cut mesh changed: remake the textured copy from it
         }
     }
 }

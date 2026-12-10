@@ -84,6 +84,12 @@ namespace GTWLevelEditor
                     shape.AddComponent<MeshRenderer>();
                     shape.AddComponent<MeshCollider>().sharedMesh = WedgeMesh;
                     break;
+                case ObjectKind.Prop:
+                    shape = BuildProp();
+                    break;
+                case ObjectKind.GameRamp:
+                    shape = BuildGameRamp();
+                    break;
                 default: // Platform, KillZone, Sign
                     shape = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     break;
@@ -92,7 +98,8 @@ namespace GTWLevelEditor
             if (shape.transform.parent == null) shape.transform.SetParent(transform, false);
             _renderer = shape.GetComponent<Renderer>();
             _material = GameBridge.CreateMaterial(Data.color);
-            _renderer.sharedMaterial = _material;
+            if (_propMaterials.Count > 0) _renderer.sharedMaterials = _propMaterials.ToArray(); // a prop keeps its own materials
+            else _renderer.sharedMaterial = _material;
             _solid = shape.GetComponent<Collider>();
 
             if (Data.Kind == ObjectKind.KillZone)
@@ -113,6 +120,7 @@ namespace GTWLevelEditor
                 if (NeedsTrigger(Data.Kind)) BuildTrigger();
             }
             if (Data.Kind == ObjectKind.Sign) BuildSign();
+            ApplyGameModel();
         }
 
         /// <summary>Start, Checkpoint and Finish: shown only while editing, and never solid.</summary>
@@ -200,6 +208,9 @@ namespace GTWLevelEditor
             RefreshPendulum();
             RefreshMotionBody();
             RefreshSign();
+            RefreshTexture();
+            RefreshProp();
+            RefreshGameModel();
         }
 
         /// <summary>Rebuilds the ramp mesh when its points or shape changed; the collider only while not a ghost.</summary>
@@ -209,6 +220,7 @@ namespace GTWLevelEditor
             if (sig != _rampBuiltSig)
             {
                 RampMesh.Build(Data, _rampMesh);
+                ShapeMeshRebuilt();
                 _rampBuiltSig = sig;
             }
             if (_isGhost || sig == _rampColliderSig || !(_solid is MeshCollider mc)) return;
@@ -352,6 +364,8 @@ namespace GTWLevelEditor
             if (_hollowMesh != null) Destroy(_hollowMesh);
             if (_cutMesh != null) Destroy(_cutMesh);
             if (_curvedWedgeMesh != null) Destroy(_curvedWedgeMesh);
+            if (_texMesh != null) Destroy(_texMesh);
+            foreach (var m in _propMaterials) if (m != null) Destroy(m);
         }
 
         // ---------------- curved wedge slopes ----------------
@@ -390,12 +404,13 @@ namespace GTWLevelEditor
                 if (!(c == _wedgeCurveBuilt))
                 {
                     BuildCurvedWedge(_curvedWedgeMesh, c);
+                    ShapeMeshRebuilt();
                     _wedgeCurveBuilt = c;
                     if (_solid is MeshCollider rebuilt && rebuilt.sharedMesh == _curvedWedgeMesh) { rebuilt.sharedMesh = null; rebuilt.sharedMesh = _curvedWedgeMesh; }
                 }
                 want = _curvedWedgeMesh;
             }
-            if (filter.sharedMesh != want) filter.sharedMesh = want;
+            if (ShapeMesh(filter) != want) SetShapeMesh(filter, want);
             if (_solid is MeshCollider mc && mc.sharedMesh != want) mc.sharedMesh = want;
         }
 

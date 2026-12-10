@@ -87,7 +87,7 @@ namespace GTWLevelEditor
             _thumbs[entry.Path] = thumb;
 
             LevelData prefab;
-            try { prefab = LevelJson.LevelFromJson(File.ReadAllText(entry.Path)); }
+            try { prefab = PrefabData(entry); }
             catch (Exception e)
             {
                 Plugin.Log.LogWarning($"Couldn't read prefab {entry.Rel} for its picture: {e.Message}");
@@ -151,7 +151,7 @@ namespace GTWLevelEditor
         {
             var cam = ThumbCamera;
             cam.cullingMask = 1 << layer;
-            float radius = Mathf.Max(0.5f, box.extents.magnitude);
+            float radius = Mathf.Max(0.05f, box.extents.magnitude); // small props fill their tile too
             var rotation = Quaternion.Euler(28f, 32f, 0f);
             float distance = radius / Mathf.Sin(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * 1.02f;
             cam.transform.SetPositionAndRotation(box.center - rotation * Vector3.forward * distance, rotation);

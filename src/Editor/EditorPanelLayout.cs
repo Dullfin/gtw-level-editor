@@ -15,9 +15,6 @@ namespace GTWLevelEditor
         private int _gripControl;
         private bool _resizingPanel;
 
-        /// <summary>Width available to the panel's content, inside the padding and the vertical scrollbar.</summary>
-        private float PanelInnerWidth => Mathf.Max(200f, _window.width - 52f);
-
         private void ApplyPanelSize()
         {
             var size = PanelSize != null ? PanelSize.Value : new Vector2(440f, 640f);
@@ -28,6 +25,7 @@ namespace GTWLevelEditor
         private void BeginPanelScroll()
         {
             _scroll = GUILayout.BeginScrollView(_scroll, false, false, GUIStyle.none, GUI.skin.verticalScrollbar);
+            ResetWidths(); // everything inside lays out against the measured width (see EditorLayoutKit)
             GUILayout.BeginVertical(GUILayout.Width(PanelInnerWidth));
         }
 
@@ -91,7 +89,7 @@ namespace GTWLevelEditor
         /// </summary>
         private int SegmentRow(int selected, string[] labels, float available = -1f)
         {
-            if (available <= 0f) available = PanelInnerWidth - 20f;
+            if (available <= 0f) available = AvailableWidth - 4f;
             float widest = 0f;
             foreach (var l in labels) widest = Mathf.Max(widest, Theme.Segment.CalcSize(new GUIContent(l)).x + 4f);
             int columns = Mathf.Clamp(Mathf.FloorToInt(available / Mathf.Max(1f, widest)), 1, labels.Length);

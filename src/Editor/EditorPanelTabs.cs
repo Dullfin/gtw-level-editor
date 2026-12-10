@@ -40,7 +40,7 @@ namespace GTWLevelEditor
         private void DrawControlsTab()
         {
             Theme.Section("Display");
-            GUILayout.BeginVertical(Theme.Card);
+            BeginCard();
             bool help = GUILayout.Toggle(HelpVisible, "Show the Controls window");
             if (help != HelpVisible) HelpVisible = help;
             if (HelpVisible)
@@ -60,15 +60,16 @@ namespace GTWLevelEditor
                 bool timing = GUILayout.Toggle(ShowTiming.Value, "Show editor timing (frame rate and the editor's share of each frame)");
                 if (timing != ShowTiming.Value) ShowTiming.Value = timing;
             }
-            GUILayout.EndVertical();
+            EndCard();
 
             Theme.Section("Snapping");
-            GUILayout.BeginVertical(Theme.Card);
+            BeginCard();
             DrawSnapSettings();
             GUILayout.Label("Placed and moved pieces lock flush against nearby objects' faces and line up with their edges and centres (they light up blue). Otherwise their centre snaps to the grid. Pieces resting on a surface keep their height.", Theme.Hint);
-            GUILayout.EndVertical();
+            EndCard();
 
             DrawKeyBindings();
+            DrawProbeSection();
         }
 
         // ---------------- key bindings ----------------
@@ -138,10 +139,10 @@ namespace GTWLevelEditor
             Theme.Section("Keys");
             GUILayout.Label("Click a key to change it, then press the new key (Esc cancels). × clears a second key. Ctrl shortcuts keep Ctrl; the number keys always choose objects.", Theme.Hint);
 
-            GUILayout.BeginVertical(Theme.Card);
+            BeginCard();
             DrawShortcutRow("Play / edit", ToggleEditorKey);
             DrawShortcutRow("Mouse mode on / off", CursorModeKey);
-            GUILayout.EndVertical();
+            EndCard();
 
             string group = null;
             foreach (var info in EditorKeys.All)
@@ -151,11 +152,11 @@ namespace GTWLevelEditor
                     if (group != null) GUILayout.EndVertical();
                     group = info.Group;
                     Theme.Section(group);
-                    GUILayout.BeginVertical(Theme.Card);
+                    BeginCard();
                 }
                 DrawBindingRow(info);
             }
-            if (group != null) GUILayout.EndVertical();
+            if (group != null) EndCard();
 
             GUILayout.Space(4);
             if (GUILayout.Button("Reset all keys to their defaults", GUILayout.Height(34)))
@@ -177,8 +178,12 @@ namespace GTWLevelEditor
         private void DrawShortcutRow(string label, ConfigEntry<KeyboardShortcut> shortcut)
         {
             if (shortcut == null) return;
+            // Narrow panel: the label gets its own line instead of a sliver beside the key button.
+            bool stack = AvailableWidth < 150f + 40f + 160f;
+            if (stack) GUILayout.Label(label);
             GUILayout.BeginHorizontal();
-            GUILayout.Label(label, GUILayout.ExpandWidth(true));
+            if (stack) GUILayout.FlexibleSpace();
+            else GUILayout.Label(label, GUILayout.ExpandWidth(true));
             bool waiting = _rebinding && _rebindShortcut == shortcut;
             if (GUILayout.Button(waiting ? "Press a key…" : shortcut.Value.ToString(), waiting ? Theme.AccentButton : GUI.skin.button, GUILayout.Width(150)))
             {
@@ -190,8 +195,12 @@ namespace GTWLevelEditor
 
         private void DrawBindingRow(EditorKeys.Info info)
         {
+            // Narrow panel: the label gets its own line instead of a sliver beside the key buttons.
+            bool stack = AvailableWidth < 110f + 96f + 36f + 160f;
+            if (stack) GUILayout.Label(info.Label);
             GUILayout.BeginHorizontal();
-            GUILayout.Label(info.Label, GUILayout.ExpandWidth(true));
+            if (stack) GUILayout.FlexibleSpace();
+            else GUILayout.Label(info.Label, GUILayout.ExpandWidth(true));
             for (int slot = 0; slot < 2; slot++)
             {
                 var key = slot == 0 ? info.Primary : info.Secondary;

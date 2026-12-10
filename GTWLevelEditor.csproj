@@ -10,7 +10,7 @@
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <!-- Everything is compiled against the game's own DLLs, so no NuGet packages are needed. -->
+    <!-- Compiled against the game's own DLLs; the one NuGet package (AssetsTools.NET, MIT) is embedded in our DLL. -->
     <GameDir Condition="'$(GameDir)' == ''">$(MSBuildProgramFiles32)\Steam\steamapps\common\Get To Work</GameDir>
     <GameManaged>$(GameDir)\Get To Work_Data\Managed</GameManaged>
     <!-- Set to false to build without copying the DLL into the game's plugins folder. -->
@@ -36,7 +36,20 @@
     <Reference Include="UnityEngine.TerrainModule" HintPath="$(GameManaged)\UnityEngine.TerrainModule.dll" Private="false" />
     <Reference Include="UnityEngine.UI" HintPath="$(GameManaged)\UnityEngine.UI.dll" Private="false" />
     <Reference Include="Unity.TextMeshPro" HintPath="$(GameManaged)\Unity.TextMeshPro.dll" Private="false" />
+    <Reference Include="Unity.Addressables" HintPath="$(GameManaged)\Unity.Addressables.dll" Private="false" />
+    <Reference Include="Unity.ResourceManager" HintPath="$(GameManaged)\Unity.ResourceManager.dll" Private="false" />
   </ItemGroup>
+
+  <!-- AssetsTools.NET (MIT) reads the game's asset files for the Game ramps library. It's embedded in our DLL and
+       loaded from there on first use (Plugin.ResolveEmbedded), so installing the mod stays one file. -->
+  <ItemGroup>
+    <PackageReference Include="AssetsTools.NET" Version="3.0.0" GeneratePathProperty="true" />
+  </ItemGroup>
+  <Target Name="EmbedAssetsTools" BeforeTargets="PrepareForBuild">
+    <ItemGroup>
+      <EmbeddedResource Include="$(PkgAssetsTools_NET)\lib\netstandard2.0\AssetsTools.NET.dll" LogicalName="AssetsTools.NET.dll" />
+    </ItemGroup>
+  </Target>
 
   <Target Name="DeployToGame" AfterTargets="Build" Condition="'$(DeployToGame)' == 'true' And Exists('$(GameDir)\BepInEx\plugins')">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GameDir)\BepInEx\plugins" />

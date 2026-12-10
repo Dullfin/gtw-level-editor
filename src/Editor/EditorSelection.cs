@@ -271,17 +271,25 @@ namespace GTWLevelEditor
         {
             var pieces = SelectionList();
             Theme.Section($"Selected  ·  {pieces.Count} pieces");
-            GUILayout.BeginVertical(Theme.Card);
+            BeginCard();
             var counts = pieces.GroupBy(o => o.Kind).Select(g => $"{g.Count()} × {KindName(g.Key)}");
             GUILayout.Label(string.Join(", ", counts), Theme.Hint);
             GUILayout.Label($"The handles sit on the last piece you picked ({KindName(_selected.Kind)}). Moving or rotating it carries the rest along. Scale and settings are one piece at a time: Shift+click a piece to pick just that one out, or click it on its own.", Theme.Hint);
-            GUILayout.EndVertical();
+            EndCard();
 
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Copy")) CopySelection(pieces);
             if (GUILayout.Button("Duplicate")) DuplicateSelection();
             if (GUILayout.Button("Delete", Theme.DangerButton)) DeleteSelection();
             GUILayout.EndHorizontal();
+            if (pieces.Any(o => o.CanTexture))
+            {
+                Theme.Section("Surface texture");
+                BeginCard();
+                GUILayout.Label("Applies to every selected piece that can take a texture.", Theme.Hint);
+                DrawTextureFields(pieces, true);
+                EndCard();
+            }
             if (GUILayout.Button("Save as prefab…", Theme.AccentButton)) StartSavePrefab();
             if (GUILayout.Button("Select only " + KindName(_selected.Kind), Theme.GhostButton)) Select(_selected);
         }

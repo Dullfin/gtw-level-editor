@@ -226,7 +226,7 @@ namespace GTWLevelEditor
                 var data = new FileData();
                 foreach (var kv in _times) data.bests.Add(new Entry { level = kv.Key, time = kv.Value });
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
-                File.WriteAllText(FilePath, JsonUtility.ToJson(data, true));
+                SafeFile.WriteAllText(FilePath, JsonUtility.ToJson(data, true));
             }
             catch (Exception e)
             {

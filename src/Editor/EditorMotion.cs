@@ -13,7 +13,7 @@ namespace GTWLevelEditor
         private void DrawMotionFields(LevelObjectData d)
         {
             Theme.Section("Motion");
-            GUILayout.BeginVertical(Theme.Card);
+            BeginCard();
             var motions = (MotionType[])Enum.GetValues(typeof(MotionType));
             int pick = SegmentRow(Array.IndexOf(motions, d.Motion), Array.ConvertAll(motions, m => m.ToString()));
             if (pick >= 0 && motions[pick] != d.Motion) SetMotion(d, motions[pick]);
@@ -73,7 +73,7 @@ namespace GTWLevelEditor
             if (GUILayout.Button("Paste motion")) { PasteMotion(_motionClipboard, d); ClearFields(""); Toast("Motion pasted"); }
             GUI.enabled = true;
             GUILayout.EndHorizontal();
-            GUILayout.EndVertical();
+            EndCard();
         }
 
         private void ClearFields(string prefix)

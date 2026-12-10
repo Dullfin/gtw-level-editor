@@ -51,6 +51,15 @@ namespace GTWLevelEditor
         private Action _prefabDo;
         private void Later(Action action) => _prefabDo = action;
 
+        /// <summary>Runs the action a panel button asked for, after the controls that drew it.</summary>
+        private void RunLater()
+        {
+            if (_prefabDo == null) return;
+            var action = _prefabDo;
+            _prefabDo = null;
+            action();
+        }
+
         // ---------------- paths and listing ----------------
 
         private string FolderPath(string rel) =>
@@ -168,7 +177,7 @@ namespace GTWLevelEditor
                 prefab.objects.Add(d);
             }
             Directory.CreateDirectory(FolderPath(_prefabFolder));
-            File.WriteAllText(PrefabFile(_prefabFolder, name), LevelJson.LevelToJson(prefab));
+            SafeFile.WriteAllText(PrefabFile(_prefabFolder, name), LevelJson.LevelToJson(prefab), keepBackup: false);
             RefreshPrefabList();
             _prefabName = ""; // the next save suggests a fresh name instead of offering to replace this one
             Toast($"Saved prefab \"{JoinRel(_prefabFolder, name)}\" ({pieces.Count} piece{(pieces.Count == 1 ? "" : "s")})");
@@ -178,7 +187,7 @@ namespace GTWLevelEditor
         private void PlacePrefab(PrefabEntry entry)
         {
             LevelData prefab;
-            try { prefab = LevelJson.LevelFromJson(File.ReadAllText(entry.Path)); }
+            try { prefab = PrefabData(entry); }
             catch (Exception e)
             {
                 Plugin.Log.LogWarning($"Couldn't read prefab {entry.Rel}: {e}");
@@ -193,6 +202,57 @@ namespace GTWLevelEditor
             if (_snap) { target.x = Snap(target.x); target.z = Snap(target.z); }
             AddCopies(prefab.objects, target);
             if (prefab.objects.Any(d => d.Kind != ObjectKind.Start)) Toast($"Placed \"{entry.Name}\": drag the handles to move it");
+        }
+
+        // ---------------- game props ----------------
+
+        private const string PropPathPrefix = "prop:";
+
+        /// <summary>A prefab's pieces: read from its file, or, for a game prop, one Prop piece standing on the origin.</summary>
+        private static LevelData PrefabData(PrefabEntry entry)
+        {
+            if (entry.Path.StartsWith(RampPathPrefix)) return RampPrefabData(entry);
+            if (!entry.Path.StartsWith(PropPathPrefix)) return LevelJson.LevelFromJson(File.ReadAllText(entry.Path));
+            string key = entry.Path.Substring(PropPathPrefix.Length);
+            var record = GameArt.FindProp(key);
+            var mesh = record != null ? GameArt.LoadMesh(record.MeshFile) : null;
+            var d = LevelObjectData.CreateDefault(ObjectKind.Prop);
+            d.prop = key;
+            d.position = new Vector3(0f, mesh != null ? -mesh.bounds.min.y : 0.5f, 0f); // its base on the surface
+            return new LevelData { name = entry.Name, objects = new List<LevelObjectData> { d } };
+        }
+
+        private List<PrefabEntry> _propEntries;
+
+        private List<PrefabEntry> PropEntries()
+        {
+            if (_propEntries != null && _propEntries.Count == GameArt.Props.Count) return _propEntries;
+            _propEntries = GameArt.Props.Select(p => new PrefabEntry { Name = p.Name, Rel = p.Name, Path = PropPathPrefix + p.Key, Stamp = DateTime.MinValue }).ToList();
+            return _propEntries;
+        }
+
+        /// <summary>The game's furniture as picture tiles: click one to place it, like a prefab.</summary>
+        private void DrawGamePropsSection()
+        {
+            Theme.Section("Game props");
+            var props = PropEntries();
+            if (props.Count == 0)
+            {
+                BeginCard();
+                DrawGameArtOffer();
+                EndCard();
+                return;
+            }
+            TileGrid(props.Select(e => new Tile
+            {
+                Picture = PrefabThumb(e),
+                Placeholder = PrefabThumbFailed(e) ? "No picture" : "…",
+                Label = e.Name,
+                Click = () => Later(() => PlacePrefab(e)),
+            }).ToList(), 80f);
+            GUILayout.Label("Click one to place it in the middle of your view. They're solid, at their real size; scale and colour them in the Object tab.", Theme.Hint);
+            if (!_artBuilding && GUILayout.Button("Copy the game's art again", Theme.GhostButton)) Later(StartGameArtCopy);
+            if (_artBuilding || _artStatus.Length > 0) GUILayout.Label(_artStatus, Theme.Hint);
         }
 
         // ---------------- folders, renaming, moving, deleting ----------------
@@ -298,12 +358,9 @@ namespace GTWLevelEditor
             DrawPrefabBreadcrumb();
             if (_prefabEdit != null) DrawPrefabEditCard();
             DrawPrefabGrid();
-            if (_prefabDo != null)
-            {
-                var action = _prefabDo;
-                _prefabDo = null;
-                action();
-            }
+            DrawGameRampsSection();
+            DrawGamePropsSection();
+            RunLater();
             GUILayout.Space(4);
             GUILayout.Label("Click a picture to place a copy on the surface in the middle of your view, selected so you can move or turn it. Prefabs work in every level and world. \"...\" renames, moves or deletes.", Theme.Hint);
             GUILayout.Label(FolderPath(_prefabFolder), Theme.Hint);
@@ -313,7 +370,7 @@ namespace GTWLevelEditor
         {
             var pieces = SelectionList().Where(o => o != null).ToList();
             Theme.Section("Save the selection as a prefab");
-            GUILayout.BeginVertical(Theme.Card);
+            BeginCard();
             if (pieces.Count == 0)
             {
                 GUILayout.Label("Select a piece, or drag a box around several, then name the prefab here and save it.", Theme.Hint);
@@ -335,32 +392,34 @@ namespace GTWLevelEditor
                 }
                 if (pieces.Any(o => o.Kind == ObjectKind.Start)) GUILayout.Label("The Start isn't saved in prefabs: a level has only one.", Theme.Hint);
             }
-            GUILayout.EndVertical();
+            EndCard();
         }
 
         /// <summary>Where you are (each step clickable), and a new-folder button.</summary>
         private void DrawPrefabBreadcrumb()
         {
             Theme.Section("Your prefabs");
-            GUILayout.BeginHorizontal();
-            if (_prefabFolder.Length > 0 && GUILayout.Button("‹ Up", Theme.GhostButton, GUILayout.Width(64))) Later(() => OpenFolder(ParentRel(_prefabFolder)));
-            if (GUILayout.Button("Prefabs", _prefabFolder.Length == 0 ? Theme.Chip : Theme.GhostButton, GUILayout.ExpandWidth(false))) Later(() => OpenFolder(""));
+            // The path wraps onto more lines rather than pushing the panel wider; New folder sits on the right.
+            var path = new List<FlowItem>();
+            if (_prefabFolder.Length > 0) path.Add(new FlowItem("‹ Up", Theme.GhostButton, () => Later(() => OpenFolder(ParentRel(_prefabFolder)))));
+            path.Add(new FlowItem("Prefabs", _prefabFolder.Length == 0 ? Theme.Chip : Theme.GhostButton, _prefabFolder.Length == 0 ? null : (Action)(() => Later(() => OpenFolder("")))));
             if (_prefabFolder.Length > 0)
             {
                 var parts = _prefabFolder.Split('/');
                 for (int i = 0; i < parts.Length; i++)
                 {
-                    GUILayout.Label("›", GUILayout.ExpandWidth(false));
+                    path.Add(new FlowItem("›", GUI.skin.label));
                     bool last = i == parts.Length - 1;
                     string target = string.Join("/", parts.Take(i + 1));
-                    if (GUILayout.Button(parts[i], last ? Theme.Chip : Theme.GhostButton, GUILayout.ExpandWidth(false)) && !last)
-                        Later(() => OpenFolder(target));
+                    path.Add(new FlowItem(parts[i], last ? Theme.Chip : Theme.GhostButton, last ? null : (Action)(() => Later(() => OpenFolder(target)))));
                 }
             }
+            GUILayout.BeginHorizontal(GUILayout.Width(AvailableWidth));
             GUILayout.FlexibleSpace();
             if (GUILayout.Button(_newFolderOpen ? "Cancel" : "New folder", Theme.GhostButton, GUILayout.ExpandWidth(false)))
                 Later(() => { _newFolderOpen = !_newFolderOpen; _newFolderName = ""; });
             GUILayout.EndHorizontal();
+            FlowRow(path);
 
             if (_newFolderOpen)
             {
@@ -377,7 +436,7 @@ namespace GTWLevelEditor
         private void DrawPrefabEditCard()
         {
             string current = _prefabEditIsFolder ? Path.GetFileName(_prefabEdit) : Path.GetFileNameWithoutExtension(_prefabEdit);
-            GUILayout.BeginVertical(Theme.Card);
+            BeginCard();
             GUILayout.BeginHorizontal();
             GUILayout.Label((_prefabEditIsFolder ? "Folder: " : "Prefab: ") + current, Theme.Header);
             GUILayout.FlexibleSpace();
@@ -423,7 +482,7 @@ namespace GTWLevelEditor
                 if (GUILayout.Button("Keep")) Later(() => _prefabConfirmDelete = false);
                 GUILayout.EndHorizontal();
             }
-            GUILayout.EndVertical();
+            EndCard();
         }
 
         /// <summary>The open folder as a grid: sub-folders first, then each prefab's picture with its name.</summary>
@@ -434,41 +493,46 @@ namespace GTWLevelEditor
                 _tileName = new GUIStyle(Theme.Hint) { wordWrap = false, clipping = TextClipping.Clip, alignment = TextAnchor.MiddleLeft };
                 _tileNote = new GUIStyle(Theme.Hint) { wordWrap = true, alignment = TextAnchor.MiddleCenter };
             }
-            int count = _prefabSubfolders.Count + _prefabEntries.Count;
-            if (count == 0)
+            if (_prefabSubfolders.Count + _prefabEntries.Count == 0)
             {
                 GUILayout.Label(_prefabFolder.Length == 0 ? "None yet." : "This folder is empty.", Theme.Hint);
                 return;
             }
-
-            const float gap = 8f;
-            float width = PanelInnerWidth - 6f;
-            int columns = Mathf.Clamp(Mathf.FloorToInt((width + gap) / (110f + gap)), 2, 6);
-            float tile = Mathf.Floor((width - gap * (columns - 1)) / columns);
-
-            for (int start = 0; start < count; start += columns)
+            var tiles = new List<Tile>();
+            foreach (var name in _prefabSubfolders)
             {
-                GUILayout.BeginHorizontal();
-                for (int i = start; i < Mathf.Min(count, start + columns); i++)
+                string path = Path.Combine(FolderPath(_prefabFolder), name);
+                string folderName = name;
+                int n = _folderCounts.TryGetValue(name, out var c) ? c : 0;
+                tiles.Add(new Tile
                 {
-                    if (i > start) GUILayout.Space(gap);
-                    GUILayout.BeginVertical(GUILayout.Width(tile));
-                    if (i < _prefabSubfolders.Count) DrawFolderTile(_prefabSubfolders[i], tile);
-                    else DrawPrefabTile(_prefabEntries[i - _prefabSubfolders.Count], tile);
-                    GUILayout.EndVertical();
-                }
-                GUILayout.FlexibleSpace();
-                GUILayout.EndHorizontal();
-                GUILayout.Space(gap);
+                    Draw = r => DrawFolderFace(r, n),
+                    Label = name,
+                    Ring = _prefabEdit == path,
+                    Click = () => Later(() => OpenFolder(JoinRel(_prefabFolder, folderName))),
+                    Edit = () => Later(() => OpenEdit(path, true, folderName)),
+                });
             }
+            foreach (var entry in _prefabEntries)
+            {
+                var e = entry;
+                tiles.Add(new Tile
+                {
+                    Picture = PrefabThumb(e),
+                    Placeholder = PrefabThumbFailed(e) ? "No picture" : "…",
+                    Label = e.Name,
+                    Ring = _prefabEdit == e.Path,
+                    Click = () => Later(() => PlacePrefab(e)),
+                    Edit = () => Later(() => OpenEdit(e.Path, false, e.Name)),
+                });
+            }
+            TileGrid(tiles, 104f);
         }
 
-        private void DrawFolderTile(string name, float tile)
+        /// <summary>A folder tile's face: a simple folder shape and how many prefabs it holds.</summary>
+        private void DrawFolderFace(Rect r, int prefabs)
         {
-            var r = GUILayoutUtility.GetRect(tile, tile, GUILayout.Width(tile), GUILayout.Height(tile));
-            string path = Path.Combine(FolderPath(_prefabFolder), name);
             GUI.Box(r, GUIContent.none, Theme.Row);
-            // A simple folder shape: a tab and a body.
             var old = GUI.color;
             GUI.color = new Color(1f, 0.74f, 0.25f, 0.9f);
             float w = r.width * 0.56f, h = r.height * 0.36f;
@@ -476,34 +540,7 @@ namespace GTWLevelEditor
             GUI.DrawTexture(new Rect(body.x, body.y - h * 0.18f, w * 0.42f, h * 0.22f), Theme.White);
             GUI.DrawTexture(body, Theme.White);
             GUI.color = old;
-            int n = _folderCounts.TryGetValue(name, out var c) ? c : 0;
-            GUI.Label(new Rect(r.x, body.yMax + 2f, r.width, 22f), n == 1 ? "1 prefab" : $"{n} prefabs", _tileNote);
-            if (_prefabEdit == path) DrawTileRing(r);
-            if (GUI.Button(r, new GUIContent("", "Open " + name), GUIStyle.none)) Later(() => OpenFolder(JoinRel(_prefabFolder, name)));
-            DrawTileFooter(name, () => OpenEdit(path, true, name));
-        }
-
-        private void DrawPrefabTile(PrefabEntry entry, float tile)
-        {
-            var r = GUILayoutUtility.GetRect(tile, tile, GUILayout.Width(tile), GUILayout.Height(tile));
-            var picture = PrefabThumb(entry);
-            if (picture != null) GUI.DrawTexture(r, picture, ScaleMode.ScaleToFit);
-            else
-            {
-                GUI.Box(r, GUIContent.none, Theme.Row);
-                GUI.Label(r, PrefabThumbFailed(entry) ? "No picture" : "Drawing…", _tileNote);
-            }
-            if (_prefabEdit == entry.Path) DrawTileRing(r);
-            if (GUI.Button(r, new GUIContent("", "Place " + entry.Name), GUIStyle.none)) Later(() => PlacePrefab(entry));
-            DrawTileFooter(entry.Name, () => OpenEdit(entry.Path, false, entry.Name));
-        }
-
-        private void DrawTileFooter(string name, Action edit)
-        {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(new GUIContent(name, name), _tileName, GUILayout.ExpandWidth(true), GUILayout.MinWidth(10f));
-            if (GUILayout.Button(new GUIContent("...", "Rename, move or delete"), Theme.Small, GUILayout.Width(30))) Later(edit);
-            GUILayout.EndHorizontal();
+            GUI.Label(new Rect(r.x, body.yMax + 2f, r.width, 22f), prefabs == 1 ? "1 prefab" : $"{prefabs} prefabs", _tileNote);
         }
 
         private static void DrawTileRing(Rect r)
