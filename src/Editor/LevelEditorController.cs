@@ -839,7 +839,7 @@ namespace GTWLevelEditor
             var m = MousePos;
             var p = new Vector2(m.x, Screen.height - m.y) / UiScaleFactor;
             if (Docked && (!GameViewRect.Contains(p) || DividerRect.Contains(p) || _draggingDivider)) return true; // the toolbar, the divider and the panel column
-            return _window.Contains(p) || (HelpVisible && _helpRect.Contains(p)) || _hotbarRect.Contains(p);
+            return _window.Contains(p) || (HelpVisible && _helpRect.Contains(p)) || _hotbarRect.Contains(p) || _handleChipRect.Contains(p);
         }
 
         private GUISkin EditorSkin()
@@ -891,6 +891,7 @@ namespace GTWLevelEditor
                 if (docked) DrawDockBackgrounds();
                 if (HelpVisible) DrawHelp();
                 DrawHotbar();
+                DrawHandleSpaceChip();
                 if (_cursorMode)
                 {
                     Cursor.visible = true;
@@ -991,7 +992,7 @@ namespace GTWLevelEditor
 
         private static string MouseModeControls(string gap) =>
             $"{K("Click")} select an object, then drag its handles{gap}{K("Drag")} box-select several{gap}{K("Shift+Click")} add / remove{gap}{BC(EditorAction.SelectAll)} all" +
-            $"\nWith several selected, the yellow-outlined one carries the handles; moving or rotating it takes the rest along{gap}{B(EditorAction.HandlesMove)} move (yellow square: along the ground){gap}{B(EditorAction.HandlesRotate)} rotate{gap}{B(EditorAction.HandlesScale)} scale" +
+            $"\nWith several selected, the yellow-outlined one carries the handles; moving or rotating it takes the rest along{gap}{B(EditorAction.HandlesMove)} move (yellow square: along the ground){gap}{B(EditorAction.HandlesRotate)} rotate{gap}{B(EditorAction.HandlesScale)} scale{gap}{B(EditorAction.HandleSpace)} world / local axes" +
             $"\n{K("Drag")} a ramp's white points to reshape it ({K("Shift")} for up / down); a chosen point gets handles: {B(EditorAction.HandlesMove)} move, {B(EditorAction.HandlesRotate)} bank, {B(EditorAction.HandlesScale)} width. Click the ramp itself for whole-ramp handles" +
             $"\n{B(EditorAction.DeleteSelected)} removes the chosen point, object or selection" +
             $"\n{K("Hold right mouse")} look around, with {B(EditorAction.CameraForward)}{B(EditorAction.CameraLeft)}{B(EditorAction.CameraBack)}{B(EditorAction.CameraRight)} to fly, {B(EditorAction.CameraDown)} / {B(EditorAction.CameraUp)} down / up{gap}{K("Wheel")} move forward / back{gap}{B(EditorAction.HidePlayer)} hide player" +
@@ -1185,6 +1186,7 @@ namespace GTWLevelEditor
                 sel.Refresh(); // only when a value changed: a refresh rebuilds meshes, outlines and models
             }
             if (_objects.Contains(sel) && sel.Kind != ObjectKind.Start && GUILayout.Button("Save as prefab…", Theme.GhostButton)) StartSavePrefab();
+            if (_objects.Contains(sel)) DrawArraySection();
         }
 
         private int _flySummaryFrame = -1;

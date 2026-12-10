@@ -8,7 +8,8 @@ An in-game level editor for **Get To Work**, as a BepInEx 5 plugin. Build a cour
 - Slippery (ice) and Sticky surfaces.
 - The game's own materials (wood ramp, concrete, bricks, steel, gold and more) on platforms, wedges, cylinders, spheres, ramps and signs.
 - Start, checkpoints, finish with a timer and best time, kill zones and a kill height.
-- Move / rotate / scale handles, box selection of several pieces, undo and redo, copy and paste.
+- Move / rotate / scale handles along the world's axes or the piece's own, box selection of several pieces, undo and redo, copy and paste.
+- Building tools: line pieces up, spread them out evenly, mirror them, and make rows, stairs and rings of copies.
 - Prefabs: save a set of pieces once and place it in any level.
 - Levels save as single JSON files that are easy to share.
 
@@ -105,6 +106,7 @@ A selected ramp's panel has:
 | Ctrl+A | Select everything |
 | W / E / R | Move / rotate / scale handles |
 | Drag an arrow, ring or box | Move along an axis, rotate, or scale. The yellow square moves along the ground; the white centre box scales evenly |
+| X | Switch the handles between World and Local (see below) |
 | Drag a ramp's white points | Reshape the ramp (hold Shift to move a point up or down) |
 | Click a ramp point | Put the handles on that point: W moves it along an axis or the ground, E's ring banks it, R's handle sets its width. Click the ramp itself to get the whole-ramp handles back |
 | Delete | Delete the chosen ramp point, or the selected object or pieces |
@@ -116,6 +118,15 @@ A selected ramp's panel has:
 | Ctrl+C / Ctrl+V | Copy / paste |
 
 **Selecting several pieces:** every selected piece gets an outline. The last one you picked has a yellow outline and carries the handles: moving it moves the whole selection, and rotating it turns the rest around it. Scaling and the panel's settings work on one piece at a time, so the panel shows **Copy**, **Duplicate** and **Delete** for the group instead. Ctrl+C copies the whole selection. Ctrl+V pastes it beside the originals in mouse mode, or on the surface under the crosshair while flying, so you can reuse a section anywhere, even in another level. A level only has one Start, so a copied Start isn't pasted.
+
+**World or Local handles.** Press **X**, click the **Axes** button beside the object bar, or use **Handles** in the Controls tab, to choose which way the handles point. **World** (the default) lines the move arrows, the scale handles and the rotate rings up with the world's X, Y and Z. **Local** lines them up with the selected piece's own axes, so on a tilted launcher the blue arrow runs along its track, and on a tilted platform the yellow square slides across its surface. With snapping on, a handle that lines up with the world snaps as usual; a tilted one moves in whole grid steps. In World mode, a scale handle changes whichever of the piece's sizes lies closest to that world axis. Moving or rotating a selection of several pieces works the same in both modes.
+
+**Arrange.** With two or more pieces selected, the panel's **Arrange** section has:
+- **Line up:** for X, Y or Z, move every piece so its low side, middle or high side lines up with the selection's lowest side, middle or highest side. On Y these are **Bottoms**, **Centres** and **Tops**.
+- **Spread out evenly:** space the pieces' centres evenly along X, Y or Z. The first and last pieces stay where they are, so you need three or more.
+- **Mirror:** flip the pieces to the other side of the selection's centre, along X or along Z. Choose **Make mirrored copies** to keep the originals and add flipped copies, or **Flip these pieces** to flip them where they are. Turns, ramp curves and banking, launch directions, cog spins and camera points, and motions are all mirrored. Sizes can't be negative, so each piece is turned to its mirror image rather than turned inside out. That's exact for every editor piece, but the game's props and game ramps aren't flipped: a prop that isn't the same on its left and right keeps its own shape.
+
+**Array.** The **Array** section makes copies of the selection, one piece or several. Set how many **Copies**, the **Offset** each copy moves from the one before, and a **Turn** each copy adds, around the X, Y or Z axis through a point: the selection's centre, or a point you type in. For stairs, select one step and use Offset Y 0.5, Z 1 and no turn. For a ring of bumpers, select one bumper, set Offset to 0 and Turn to 30° around Y, and type the ring's middle as the point; **Spread the turn round a full circle** works out the turn for you. Moving pieces keep their motion, turned to match. The copies are placed in one undo step and become the selection, so you can move them straight away or make another array from them. The Start isn't copied, since a level has only one.
 
 **Prefabs:** to reuse a piece or a whole section in other levels, select it (drag a box around several pieces) and press **Save as prefab…** in the panel, or open the **Prefabs** tab. Name it and press **Save prefab**. The Prefabs tab shows your prefabs as a grid of pictures, drawn from each prefab when you open the tab. In any level or world, click a picture to place a copy on the surface in the middle of your view. The copy is selected, so you can drag or turn it into place, and Ctrl+Z removes it. **New folder** makes a folder in the one you have open. Click a folder to open it, and use the path above the grid to go back. New prefabs are saved into the open folder. Each tile's **...** button renames it, moves a prefab to another folder, or deletes it. Deleting moves the file or folder to the Recycle Bin. Prefabs are saved in `Get To Work\BepInEx\LevelEditor\Prefabs\`, one JSON file each, with folders as ordinary folders, so you can share them like levels. The Start isn't saved in prefabs, since a level has only one.
 
