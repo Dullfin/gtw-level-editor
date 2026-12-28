@@ -9,6 +9,8 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- keeps the folder it was built in (and so the Windows user name) out of the DLL -->
+    <PathMap>$(MSBuildProjectDirectory)=/GTWLevelEditor</PathMap>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <!-- Compiled against the game's own DLLs; the one NuGet package (AssetsTools.NET, MIT) is embedded in our DLL. -->
     <GameDir Condition="'$(GameDir)' == ''">$(MSBuildProgramFiles32)\Steam\steamapps\common\Get To Work</GameDir>
